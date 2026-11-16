@@ -1,6 +1,10 @@
 {
   "dependencies": {
+    "com.meta.xr.mrutilitykit": "209.0.0",
+    "com.meta.xr.sdk.core": "209.0.0",
     "com.unity.multiplayer.center": "1.0.0",
+    "com.unity.test-framework": "1.6.0",
+    "com.unity.xr.openxr": "1.19.0",
     "com.unity.modules.accessibility": "1.0.0",
     "com.unity.modules.ai": "1.0.0",
     "com.unity.modules.androidjni": "1.0.0",
@@ -33,8 +37,7 @@
     "com.unity.modules.vr": "1.0.0",
     "com.unity.modules.wind": "1.0.0",
     "com.unity.modules.xr": "1.0.0",
-    "com.meta.xr.sdk.core": "209.0.0",
-    "com.meta.xr.mrutilitykit": "209.0.0"
+    "com.unity.ai.inference": "2.6.1"
   },
   "scopedRegistries": [
     {
