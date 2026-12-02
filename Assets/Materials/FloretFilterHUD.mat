@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: FloretFilterHUD
-  m_Shader: {fileID: 4800000, guid: 7b976b5974145414a9711a4d03230988, type: 3}
+  m_Shader: {fileID: 4800000, guid: c6f1dbe38009a964d835f15c63c62e3b, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -29,10 +29,12 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Brightness: 0.08
-    - _Contrast: 0.15
+    - _Brightness: 0.04
+    - _Contrast: 0.3
     - _Eye: 0
     - _Feather: 0.12
+    - _Lift: 0.8
+    - _OutGamma: 1.3
     m_Colors: []
   m_BuildTextureStacks: []
   m_AllowLocking: 1

@@ -24,6 +24,7 @@ namespace Floret.EditorTools
 
             var manager = rig.GetComponent<OVRManager>();
             manager.isInsightPassthroughEnabled = true;
+            manager.shouldBoundaryVisibilityBeSuppressed = true;   // see the boundary note below
 
             // Passthrough shows through wherever the camera renders nothing.
             // Every eye camera (the prefab has left/right/center; only center is enabled by default).
@@ -41,6 +42,9 @@ namespace Floret.EditorTools
             var config = OVRProjectConfig.CachedProjectConfig;
             config.insightPassthroughSupport = OVRProjectConfig.FeatureSupport.Supported;
             config.isPassthroughCameraAccessEnabled = true; // adds horizonos.permission.HEADSET_CAMERA
+            // Passthrough apps may ask the system not to cover the view with the Guardian boundary. Without this, walking
+            // out of the stationary boundary swaps the filtered view for the system's unfiltered passthrough.
+            config.boundaryVisibilitySupport = OVRProjectConfig.FeatureSupport.Supported;
 
             // App logic root.
             var app = new GameObject("Floret");
@@ -138,17 +142,31 @@ namespace Floret.EditorTools
 
             // Filters. Raw = unfiltered feed. HUD = black-and-white high contrast feed + red HUD overlay.
             var rawMat = FeedMaterial("Assets/Materials/FloretFeedRaw.mat", "Floret/CameraFeed");
-            var hudMat = FeedMaterial("Assets/Materials/FloretFilterHUD.mat", "Floret/FilterGrayscale");
-            hudMat.SetFloat("_Contrast", HudContrast);
-            hudMat.SetFloat("_Brightness", HudBrightness);
+            var hudMat = FeedMaterial("Assets/Materials/FloretFilterHUD.mat", "Floret/FilterTerminator");
+            hudMat.SetFloat("_Contrast", RampContrast);
+            hudMat.SetFloat("_Brightness", RampBrightness);
+            hudMat.SetFloat("_Lift", RampLift);
+            hudMat.SetFloat("_OutGamma", RampOutGamma);
             var pixelMat = FeedMaterial("Assets/Materials/FloretFilterPixel.mat", "Floret/FilterPixelArt");
             var pixel = FilterAsset("Assets/Filters/PixelArt.asset", "Pixel art", pixelMat, null, 0.1f, 0.3f, 0.1f);
             var hud = FilterAsset("Assets/Filters/HUD.asset", "HUD", hudMat, BuildHudOverlay());
+            hud.useRamp = true;                      // periphery gets the same red ramp as the feed
+            hud.rampContrast = RampContrast;
+            hud.rampBrightness = RampBrightness;
+            hud.rampLift = RampLift;
+            hud.systemPassthroughOnly = true;           // whole view through the system layer: uniform, always on
+            hud.autoExposure = true;
+            EditorUtility.SetDirty(hud);
 
             // Person detection: small on-device model, switched on by filters that set detectPeople.
             var detectorGo = new GameObject("PersonDetector");
             var detector = detectorGo.AddComponent<Floret.PersonDetector>();
-            var targetRed = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/FloretHudRed.mat");
+            var targetCream = FlatMaterial("Assets/Materials/FloretHudCream.mat", new Color(0.93f, 0.9f, 0.82f, 1f));
+            var zoomMat = FeedMaterial("Assets/Materials/FloretZoomCrop.mat", "Floret/ZoomCrop");
+            zoomMat.SetFloat("_Contrast", RampContrast);
+            zoomMat.SetFloat("_Brightness", RampBrightness);
+            zoomMat.SetFloat("_Lift", RampLift);
+            zoomMat.SetFloat("_OutGamma", RampOutGamma);
             var letterbox = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/FloretLetterbox.mat");
             if (letterbox == null)
             {
@@ -157,13 +175,16 @@ namespace Floret.EditorTools
             }
             var modelAsset = AssetDatabase.LoadAssetAtPath<Unity.InferenceEngine.ModelAsset>("Assets/Models/yolo11n-320.onnx");
             if (modelAsset == null) Debug.LogWarning("[Floret] Assets/Models/yolo11n-320.onnx not imported as a model; person detection stays off.");
-            Wire(detector, ("model", modelAsset), ("letterboxMaterial", letterbox), ("boxMaterial", targetRed),
+            Wire(detector, ("model", modelAsset), ("letterboxMaterial", letterbox), ("boxMaterial", targetCream), ("zoomMaterial", zoomMat),
                 ("camera_", left), ("display", display), ("boxParent", eye));
             hud.detectPeople = true;
             EditorUtility.SetDirty(hud);
 
             var controllerGo = new GameObject("FilterController");
             var controller = controllerGo.AddComponent<Floret.FilterController>();
+            controllerGo.AddComponent<Floret.LiveTuning>();      // reads tune.json while tuning on device
+            var autoExposure = controllerGo.AddComponent<Floret.AutoExposure>();
+            Wire(autoExposure, ("camera_", left));
             var cso = new SerializedObject(controller);
             var list = cso.FindProperty("filters");
             list.arraySize = 2;
@@ -174,6 +195,7 @@ namespace Floret.EditorTools
             cso.FindProperty("toast").objectReferenceValue = toast;
             cso.FindProperty("overlayParent").objectReferenceValue = eye;
             cso.FindProperty("detector").objectReferenceValue = detector;
+            cso.FindProperty("exposure").objectReferenceValue = autoExposure;
             cso.FindProperty("passthroughLayer").objectReferenceValue = rig.GetComponent<OVRPassthroughLayer>();
             cso.ApplyModifiedPropertiesWithoutUndo();
 
@@ -220,100 +242,29 @@ namespace Floret.EditorTools
             return mat;
         }
 
-        // Red head-locked HUD: a frame with corner brackets near the edge of the view and a side data panel.
-        // Positions are in the centre eye's space (metres at 0.9 m); tune on the device.
+        // Terminator-vision HUD: a head-locked overlay that draws itself (text blocks, refreshing number tables, compass,
+        // grid). All content comes from TerminatorHudModel at runtime; the prefab is only the host object.
         static GameObject BuildHudOverlay()
         {
             Directory.CreateDirectory("Assets/Prefabs");
-            const string matPath = "Assets/Materials/FloretHudRed.mat";
-            var red = AssetDatabase.LoadAssetAtPath<Material>(matPath);
-            if (red == null)
-            {
-                red = new Material(Shader.Find("Unlit/Color"));
-                AssetDatabase.CreateAsset(red, matPath);
-            }
-            red.color = new Color(1f, 0.1f, 0.08f, 1f);
-            EditorUtility.SetDirty(red);
-
-            const float z = 0.9f, hx = 0.70f, hy = 0.46f, t = 0.006f, bt = 0.016f, bl = 0.14f;
             var root = new GameObject("HUDOverlay");
-
-            void Bar(string name, float cx, float cy, float w, float h, Material mat = null, float dz = 0f)
-            {
-                var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                q.name = name;
-                Object.DestroyImmediate(q.GetComponent<Collider>());
-                q.transform.SetParent(root.transform, false);
-                q.transform.localPosition = new Vector3(cx, cy, z + dz);
-                q.transform.localScale = new Vector3(w, h, 1f);
-                var r = q.GetComponent<MeshRenderer>();
-                r.sharedMaterial = mat != null ? mat : red;
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                r.receiveShadows = false;
-            }
-
-            // Thin frame.
-            Bar("FrameTop", 0, hy, hx * 2, t);
-            Bar("FrameBottom", 0, -hy, hx * 2, t);
-            Bar("FrameLeft", -hx, 0, t, hy * 2);
-            Bar("FrameRight", hx, 0, t, hy * 2);
-            // Heavier corner brackets.
-            foreach (var sx in new[] { -1f, 1f })
-                foreach (var sy in new[] { -1f, 1f })
-                {
-                    Bar("BracketH", sx * (hx - bl / 2), sy * hy, bl, bt);
-                    Bar("BracketV", sx * hx, sy * (hy - bl / 2), bt, bl);
-                }
-
-            const string blackPath = "Assets/Materials/FloretHudBlack.mat";
-            var black = AssetDatabase.LoadAssetAtPath<Material>(blackPath);
-            if (black == null)
-            {
-                black = new Material(Shader.Find("Sprites/Default"));
-                AssetDatabase.CreateAsset(black, blackPath);
-            }
-            // Translucent backing (alpha-blended) so the scene still shows through behind the text.
-            black.shader = Shader.Find("Sprites/Default");
-            black.color = new Color(0f, 0f, 0f, HudPanelAlpha);
-            EditorUtility.SetDirty(black);
-
-            var redColor = new Color(1f, 0.1f, 0.08f, 1f);
-            void Label(string name, string text, float x, float y, TextAnchor anchor, float size)
-            {
-                var tm = MakeText(root.transform, name, new Vector3(x, y, z), anchor);
-                tm.text = text;
-                tm.characterSize = size;
-                tm.fontStyle = FontStyle.Bold;
-                tm.color = redColor;
-            }
-
-            // Translucent dark panel behind the text (no outline).
-            void Panel(string name, float cx, float cy, float w, float h)
-            {
-                Bar(name + "Back", cx, cy, w, h, black, 0.004f);
-            }
-
-            // Top-left status block, as in the reference.
-            var tl = new[] { "SCAN MODE  03756", "THERMAL IMAGING", "OBJECT RECOGNITION", "TARGET ANALYSIS" };
-            Panel("TopLeft", -hx + 0.26f, hy - 0.115f, 0.50f, 0.20f);
-            for (var i = 0; i < tl.Length; i++)
-                Label("TopLeft" + i, tl[i], -hx + 0.04f, hy - 0.05f - i * 0.045f, TextAnchor.MiddleLeft, 0.0055f);
-
-            // Right data panel, right-aligned inside the frame.
-            var rl = new[] { "HUD ONLINE", "SCAN  100%", "TARGETS  --", "RANGE  --", "MODE  01" };
-            Panel("Panel", hx - 0.16f, 0.0f, 0.30f, 0.29f);
-            for (var i = 0; i < rl.Length; i++)
-                Label("PanelLine" + i, rl[i], hx - 0.035f, 0.10f - i * 0.05f, TextAnchor.MiddleRight, 0.0060f);
-
-            // Bottom-left SYSTEM ONLINE with a small bar.
-            Label("SystemOnline", "SYSTEM ONLINE", -hx + 0.04f, -hy + 0.04f, TextAnchor.MiddleLeft, 0.0060f);
-            Panel("Sys", -hx + 0.27f, -hy + 0.04f, 0.52f, 0.065f);
-            for (var i = 0; i < 5; i++)
-                Bar("SysBar" + i, -hx + 0.43f + i * 0.014f, -hy + 0.04f, 0.009f, 0.016f);
-
+            root.AddComponent<Floret.TerminatorHud>();
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, "Assets/Prefabs/HUDOverlay.prefab");
             Object.DestroyImmediate(root);
             return prefab;
+        }
+
+        static Material FlatMaterial(string path, Color color)
+        {
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(Shader.Find("Unlit/Color"));
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.color = color;
+            EditorUtility.SetDirty(mat);
+            return mat;
         }
 
         static Floret.FilterDefinition FilterAsset(string path, string displayName, Material feed, GameObject overlay,
@@ -351,7 +302,10 @@ namespace Floret.EditorTools
             File.WriteAllText(path, text);
         }
 
-        const float HudContrast = 0.15f, HudBrightness = 0.08f, PeripheryBrightness = 0.14f, HudPanelAlpha = 0.5f;
+        const float HudContrast = 0.15f, PeripheryBrightness = 0.14f;
+        const float RampContrast = 0.3f, RampBrightness = 0.04f, RampLift = 0.8f;
+        // Feed shader output gamma. 2.2 left the camera feed visibly darker than the system passthrough around it on device; 1.3 evens them out.
+        const float RampOutGamma = 1.3f;
 
         const string IconPath ="Assets/Icons/FloretIcon.png";
 

@@ -18,5 +18,15 @@ MonoBehaviour:
   peripheryBrightness: 0.3
   peripheryContrast: 0.1
   peripherySaturation: 0.1
+  useRamp: 0
+  rampKind: 0
+  rampContrast: 0.35
+  rampBrightness: 0.05
+  rampLift: 0.55
+  systemPassthroughOnly: 0
+  autoExposure: 0
+  exposureTarget: 0.28
+  exposureLogAverage: 0
   detectPeople: 0
+  showTargetBoxes: 1
   overlayPrefab: {fileID: 0}

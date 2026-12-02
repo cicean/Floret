@@ -21,8 +21,9 @@ namespace Floret
         [SerializeField] float distance = 1.0f;
 
         public float Distance => distance;
+        public PassthroughCameraAccess LeftCamera => leftCamera;
 
-        bool built;
+        bool built, feedHidden;
         Material leftMaterial, rightMaterial;
 
         /// <summary>Use the template (shader with _MainTex and _Eye) for both eyes. It is instanced per eye.</summary>
@@ -59,6 +60,13 @@ namespace Floret
 
         static bool Playing(PassthroughCameraAccess c) => c != null && c.enabled && c.IsPlaying;
 
+        /// <summary>Hide the camera-image quads (cameras keep running for detection, zoom and exposure metering).</summary>
+        public void SetFeedHidden(bool hidden)
+        {
+            feedHidden = hidden;
+            if (hidden) SetVisible(false);
+        }
+
         void SetVisible(bool visible)
         {
             if (leftQuad != null) leftQuad.GetComponent<Renderer>().enabled = visible;
@@ -77,7 +85,7 @@ namespace Floret
                 PlaceAtCapturePose(leftQuad, leftCamera);
                 PlaceAtCapturePose(rightQuad, rightCamera);
             }
-            SetVisible(playing && built);
+            SetVisible(playing && built && !feedHidden);
             if (playing && built) CameraAccessGate.ReportStreaming();
         }
 

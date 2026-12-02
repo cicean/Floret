@@ -17,11 +17,24 @@ namespace Floret
         [Tooltip("System passthrough layer; styled to match the filter so the periphery is filtered too.")]
         [SerializeField] OVRPassthroughLayer passthroughLayer;
 
+        [Tooltip("Measures scene brightness for the red look; used by filters with autoExposure.")]
+        [SerializeField] AutoExposure exposure;
+
         [Tooltip("Person detector, switched on for filters that ask for it.")]
         [SerializeField] PersonDetector detector;
 
         FilterSelection selection;
         GameObject overlay;
+        FilterDefinition current;
+        float appliedGain = 1f, nextMapUpdate;
+        int tuningVersion;
+
+        void OnEnable() => OVRManager.BoundaryVisibilityChanged += OnBoundaryChanged;
+        void OnDisable() => OVRManager.BoundaryVisibilityChanged -= OnBoundaryChanged;
+        static void OnBoundaryChanged(OVRPlugin.BoundaryVisibility v) => Debug.Log("[Floret] boundary visibility: " + v);
+
+        bool boundaryLogged, boundaryState;
+        float nextBoundaryLog = 3f;
 
         void Start()
         {
@@ -31,10 +44,41 @@ namespace Floret
 
         void Update()
         {
+            LogBoundary();
             if (selection == null) return;
 
             if (OVRInput.GetDown(OVRInput.Button.One, OVRInput.Controller.RTouch)) { selection.Next(); Apply(); }
             if (OVRInput.GetDown(OVRInput.Button.Two, OVRInput.Controller.RTouch)) { selection.ToggleRaw(); Apply(); }
+
+            if (tuningVersion != LiveTuning.Version)
+            {
+                tuningVersion = LiveTuning.Version;
+                if (current != null && current.useRamp && passthroughLayer != null) ApplyRampMap(current);
+                if (detector != null) detector.Active = PeopleWanted(current);
+            }
+
+            // Auto exposure: rebuild the colour map (a few times a second at most) when the gain has moved noticeably.
+            if (current != null && current.autoExposure && exposure != null && Time.unscaledTime >= nextMapUpdate
+                && Mathf.Abs(exposure.Gain - appliedGain) > 0.03f * appliedGain)
+            {
+                nextMapUpdate = Time.unscaledTime + 0.25f;
+                ApplyRampMap(current);
+            }
+        }
+
+        // The Guardian boundary swaps the filtered view for unfiltered passthrough when it is shown; log whether the
+        // system accepted the request to suppress it (and any change), so a "filter disappears" report can be checked.
+        void LogBoundary()
+        {
+            if (OVRManager.instance == null || Time.unscaledTime < nextBoundaryLog) return;
+            var now = OVRManager.instance.isBoundaryVisibilitySuppressed;
+            if (!boundaryLogged || now != boundaryState)
+            {
+                boundaryLogged = true;
+                boundaryState = now;
+                Debug.Log("[Floret] boundary suppressed by the system: " + now + " (requested " + OVRManager.instance.shouldBoundaryVisibilityBeSuppressed + ")");
+            }
+            nextBoundaryLog = Time.unscaledTime + 1f;
         }
 
         public string DetectorStatus => detector != null ? detector.Status : "-";
@@ -42,10 +86,47 @@ namespace Floret
         public string CurrentName =>
             selection == null || selection.Raw || selection.Count == 0 ? "Raw view" : filters[selection.Index].displayName;
 
+        // 256-entry colour map for the system passthrough: grey level in, red ramp out (same tone curve as the feed shader).
+        static Color[] BuildRampMap(RampKind kind, float contrast, float brightness, float lift, float gain)
+        {
+            var map = new Color[256];
+            for (var i = 0; i < map.Length; i++)
+            {
+                var tone = RedRamp.Tone(i / 255f, contrast, brightness, lift, gain);
+                float r, g, b;
+                if (kind == RampKind.Green) GreenRamp.Evaluate(tone, out r, out g, out b);
+                else RedRamp.Evaluate(tone, out r, out g, out b);
+                map[i] = new Color(r, g, b, 1f);
+            }
+            return map;
+        }
+
+        // People detection: what the filter asks for, or tune.json "people": 1 while experimenting.
+        static bool PeopleWanted(FilterDefinition filter) =>
+            filter != null && (filter.detectPeople || LiveTuning.Get("people", 0f) > 0.5f);
+
+        void ApplyRampMap(FilterDefinition filter)
+        {
+            appliedGain = filter.autoExposure && exposure != null ? exposure.Gain : 1f;
+            // LiveTuning (tune.json) can override the tone while tuning on device.
+            passthroughLayer.SetColorMap(BuildRampMap(filter.rampKind,
+                LiveTuning.Get("rampContrast", filter.rampContrast),
+                LiveTuning.Get("rampBrightness", filter.rampBrightness),
+                LiveTuning.Get("rampLift", filter.rampLift), appliedGain));
+        }
+
         void Apply()
         {
             var useFilter = !selection.Raw && selection.Count > 0;
             var filter = useFilter ? filters[selection.Index] : null;
+            current = filter;
+            appliedGain = 1f;
+            if (display != null) display.SetFeedHidden(filter != null && filter.systemPassthroughOnly);
+            if (exposure != null)
+            {
+                exposure.Active = filter != null && filter.autoExposure;
+                if (filter != null) { exposure.Target = filter.exposureTarget; exposure.LogAverage = filter.exposureLogAverage; }
+            }
 
             var material = filter != null && filter.feedMaterial != null ? filter.feedMaterial : rawMaterial;
             if (display != null && material != null) display.SetFeedMaterial(material);
@@ -53,14 +134,20 @@ namespace Floret
             // Periphery: the system passthrough outside the camera feed gets the same look (or none for raw view).
             if (passthroughLayer != null)
             {
-                if (filter != null && filter.stylePeriphery)
+                if (filter != null && filter.stylePeriphery && filter.useRamp)
+                    ApplyRampMap(filter);
+                else if (filter != null && filter.stylePeriphery)
                     passthroughLayer.SetBrightnessContrastSaturation(
                         filter.peripheryBrightness, filter.peripheryContrast, filter.peripherySaturation);
                 else
                     passthroughLayer.DisableColorMap();
             }
 
-            if (detector != null) detector.Active = filter != null && filter.detectPeople;
+            if (detector != null)
+            {
+                detector.Active = PeopleWanted(filter);
+                detector.ShowBoxes = filter == null || filter.showTargetBoxes;
+            }
 
             if (overlay != null) Destroy(overlay);
             overlay = null;
