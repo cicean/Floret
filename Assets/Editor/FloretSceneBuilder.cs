@@ -158,6 +158,10 @@ namespace Floret.EditorTools
             hud.autoExposure = true;
             EditorUtility.SetDirty(hud);
 
+            // Matrix filter: green look through the system passthrough layer plus falling code around the wearer.
+            // Mosaic glyphs in front, fine 0/1 behind, brighter where the scene is bright, people become 0/1 code.
+            var matrix = MatrixFilterAsset("Assets/Filters/Matrix.asset", "Matrix",
+                BuildMatrixOverlay("Assets/Prefabs/MatrixOverlay.prefab", "Assets/Materials/FloretMatrixRain.mat"));
             // Person detection: small on-device model, switched on by filters that set detectPeople.
             var detectorGo = new GameObject("PersonDetector");
             var detector = detectorGo.AddComponent<Floret.PersonDetector>();
@@ -187,9 +191,10 @@ namespace Floret.EditorTools
             Wire(autoExposure, ("camera_", left));
             var cso = new SerializedObject(controller);
             var list = cso.FindProperty("filters");
-            list.arraySize = 2;
+            list.arraySize = 3;
             list.GetArrayElementAtIndex(0).objectReferenceValue = hud;
-            list.GetArrayElementAtIndex(1).objectReferenceValue = pixel;
+            list.GetArrayElementAtIndex(1).objectReferenceValue = matrix;
+            list.GetArrayElementAtIndex(2).objectReferenceValue = pixel;
             cso.FindProperty("rawMaterial").objectReferenceValue = rawMat;
             cso.FindProperty("display").objectReferenceValue = display;
             cso.FindProperty("toast").objectReferenceValue = toast;
@@ -254,6 +259,61 @@ namespace Floret.EditorTools
             return prefab;
         }
 
+        // Overlay prefab for a Matrix filter: a host object with MatrixRain and its own rain material.
+        static GameObject BuildMatrixOverlay(string prefabPath, string materialPath)
+        {
+            Directory.CreateDirectory("Assets/Prefabs");
+            var mat = FeedMaterial(materialPath, "Floret/MatrixRain");
+            mat.SetFloat("_Columns", 200f);
+            mat.SetFloat("_Density", 0.75f);
+            mat.SetFloat("_Gain", 0.6f);
+            mat.SetFloat("_FillGain", 2.2f);
+            mat.SetFloat("_FillScale", 4f);
+            mat.SetFloat("_FillGamma", 1.3f);
+            mat.SetFloat("_DarkCut", 0.08f);
+            mat.SetFloat("_LevelHi", 0.7f);
+            mat.SetFloat("_LevelMax", 1.0f);
+            mat.SetFloat("_LineGain", 1.6f);
+            mat.SetFloat("_LineLo", 0.12f);
+            mat.SetFloat("_LineHi", 0.3f);
+            mat.SetFloat("_LineWidth", 1.5f);
+            // Over a detected face: exposure up, denser stipple, fewer lines, quieter rain.
+            mat.SetFloat("_BodyGain", 2.5f);
+            mat.SetFloat("_FaceGain", 1.3f);
+            mat.SetFloat("_FaceDark", 0.02f);
+            mat.SetFloat("_FaceHi", 0.32f);
+            mat.SetFloat("_FaceGamma", 0.8f);
+            mat.SetFloat("_FaceMax", 0.95f);
+            mat.SetFloat("_FaceLine", 0.5f);
+            mat.SetFloat("_FaceRain", 0.3f);
+            EditorUtility.SetDirty(mat);
+
+            var root = new GameObject("MatrixOverlay");
+            Wire(root.AddComponent<Floret.MatrixRain>(), ("template", mat));
+            var prefab = PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+            Object.DestroyImmediate(root);
+            return prefab;
+        }
+
+        static Floret.FilterDefinition MatrixFilterAsset(string path, string displayName, GameObject overlay)
+        {
+            var filter = FilterAsset(path, displayName, null, overlay);
+            filter.useRamp = true;
+            filter.rampKind = Floret.RampKind.Green;
+            filter.rampContrast = MatrixContrast;
+            filter.rampBrightness = MatrixBrightness;
+            filter.rampLift = MatrixLift;
+            filter.systemPassthroughOnly = true;     // whole view through the system layer: uniform, always on
+            filter.autoExposure = true;
+            filter.exposureTarget = MatrixExposureTarget;
+            filter.exposureLogAverage = false;
+            // People/face enhancement is OFF by default (the user found the tracking odd); tune.json "people": 1 turns it on.
+            filter.detectPeople = false;
+            filter.showTargetBoxes = false;          // never draw Terminator-style boxes in this filter
+            EditorUtility.SetDirty(filter);
+            return filter;
+        }
+
         static Material FlatMaterial(string path, Color color)
         {
             var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -306,6 +366,9 @@ namespace Floret.EditorTools
         const float RampContrast = 0.3f, RampBrightness = 0.04f, RampLift = 0.8f;
         // Feed shader output gamma. 2.2 left the camera feed visibly darker than the system passthrough around it on device; 1.3 evens them out.
         const float RampOutGamma = 1.3f;
+        // Matrix look: a little darker than the Terminator look so the rain stands out.
+        // Tuned on the headset with tune.json (see openspec change matrix-rain-filter).
+        const float MatrixContrast = 0.6f, MatrixBrightness = -0.3f, MatrixLift = 1.0f, MatrixExposureTarget = 0.25f;
 
         const string IconPath ="Assets/Icons/FloretIcon.png";
 

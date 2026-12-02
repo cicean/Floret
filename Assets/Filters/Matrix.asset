@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aebd1249a30608c4581788989d6f1935, type: 3}
+  m_Name: Matrix
+  m_EditorClassIdentifier: Assembly-CSharp::Floret.FilterDefinition
+  displayName: Matrix
+  feedMaterial: {fileID: 0}
+  stylePeriphery: 1
+  peripheryBrightness: 0.14
+  peripheryContrast: 0.15
+  peripherySaturation: -1
+  useRamp: 1
+  rampKind: 1
+  rampContrast: 0.6
+  rampBrightness: -0.3
+  rampLift: 1
+  systemPassthroughOnly: 1
+  autoExposure: 1
+  exposureTarget: 0.25
+  exposureLogAverage: 0
+  detectPeople: 0
+  showTargetBoxes: 0
+  overlayPrefab: {fileID: 6910606933052421856, guid: e69baa0d69a69504fa4ce07e030199e9, type: 3}
