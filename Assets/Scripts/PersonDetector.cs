@@ -19,6 +19,9 @@ namespace Floret
         [SerializeField] Material boxMaterial;
         [Tooltip("Template for the zoom box inside each target (shader Floret/ZoomCrop).")]
         [SerializeField] Material zoomMaterial;
+        [Tooltip("Template for the white object outline (shader Floret/ObjectOutline).")]
+        [SerializeField] Material outlineMaterial;
+        [SerializeField, Range(0f, 1f)] float objectScoreThreshold = 0.35f;
         [SerializeField] PassthroughCameraAccess camera_;
         [SerializeField] CameraFrameDisplay display;
         [SerializeField] Transform boxParent;
@@ -55,6 +58,22 @@ namespace Floret
             public float Born, LastSeen, Score;
             public Rect View;
             public int Id;
+        }
+        // Non-person objects: tracked the same way, shown only for the one the wearer looks at (GazeScan).
+        readonly DetectionTracker objectTracker = new DetectionTracker(0.2f, 4);
+        readonly Dictionary<int, ObjectTarget> objects = new Dictionary<int, ObjectTarget>();
+        readonly GazeScan gaze = new GazeScan();
+        readonly List<(int id, float area)> gazeCandidates = new List<(int, float)>();
+        ObjectHighlight highlight;
+        readonly List<int> expiredObjects = new List<int>();
+
+        class ObjectTarget
+        {
+            public Vector3 TargetLL, TargetUR, ShownLL, ShownUR;
+            public Vector3 VelLL, VelUR;
+            public float LastUpdate, LastSeen;
+            public Rect View;
+            public int Id, ClassId;
         }
         bool active, busy;
         float nextRun, lastSeen, lastLogTime;
@@ -109,7 +128,19 @@ namespace Floret
             var keep = Functional.NMS(corners, person, iouThreshold, scoreThreshold);
             var keptCoords = Functional.IndexSelect(coords, 0, keep);      // (N, 4)
             var keptScores = Functional.IndexSelect(person, 0, keep);      // (N)
-            worker = new Worker(graph.Compile(keptCoords, keptScores), BackendType.GPUCompute);
+
+            // Everything else (COCO classes other than person and the animals above): best class per candidate, own NMS.
+            var objectMask = new float[80];
+            for (var c = 0; c < objectMask.Length; c++) objectMask[c] = 1f;
+            foreach (var c in new[] { 0, 15, 16, 17, 18, 19, 21 }) objectMask[c] = 0f;
+            var classScores = output[0, 4..84, ..] * Functional.Constant(new Tensor<float>(new TensorShape(80, 1), objectMask));   // (80, 8400)
+            var objectScore = Functional.ReduceMax(classScores, 0, false);                                                           // (8400)
+            var objectClass = Functional.ArgMax(classScores, 0, false).Float();                                                      // (8400)
+            var keepObjects = Functional.NMS(corners, objectScore, iouThreshold, objectScoreThreshold);
+            var objCoords = Functional.IndexSelect(coords, 0, keepObjects);
+            var objScores = Functional.IndexSelect(objectScore, 0, keepObjects);
+            var objClasses = Functional.IndexSelect(objectClass, 0, keepObjects);
+            worker = new Worker(graph.Compile(keptCoords, keptScores, objCoords, objScores, objClasses), BackendType.GPUCompute);
             input = new RenderTexture(Size, Size, 0, RenderTextureFormat.ARGB32);
             Status = "ready";
         }
@@ -151,21 +182,16 @@ namespace Floret
                 using var coords = await (worker.PeekOutput(0) as Tensor<float>).ReadbackAndCloneAsync();
                 using var scores = await (worker.PeekOutput(1) as Tensor<float>).ReadbackAndCloneAsync();
 
-                var found = new List<(float x, float y, float w, float h, float score)>();
-                var scale = 1f / (1f - 2f * Pad);
-                for (var n = 0; n < coords.shape[0] && n < 16; n++)
-                {
-                    // Model space: pixels in the 640 square, y down. Image space: 0..1, y up, bars removed.
-                    float cx = coords[n, 0], cy = coords[n, 1], w = coords[n, 2], h = coords[n, 3];
-                    var x0 = Mathf.Clamp01((cx - w / 2) / Size);
-                    var x1 = Mathf.Clamp01((cx + w / 2) / Size);
-                    var yTop = Mathf.Clamp01((1f - (cy - h / 2) / Size - Pad) * scale);
-                    var yBottom = Mathf.Clamp01((1f - (cy + h / 2) / Size - Pad) * scale);
-                    found.Add((x0, yBottom, x1 - x0, yTop - yBottom, scores[n]));
-                }
+                using var objCoords = await (worker.PeekOutput(2) as Tensor<float>).ReadbackAndCloneAsync();
+                using var objScores = await (worker.PeekOutput(3) as Tensor<float>).ReadbackAndCloneAsync();
+                using var objClasses = await (worker.PeekOutput(4) as Tensor<float>).ReadbackAndCloneAsync();
+
+                var found = ToImageBoxes(coords, scores, null, out _);
+                var foundObjects = ToImageBoxes(objCoords, objScores, objClasses, out var objectClassIds);
 
                 if (active && pose.rotation != default)
                 {
+                    ShowObjectTracks(foundObjects, objectClassIds, pose);
                     // Match people between updates in room angles (yaw/pitch seen from the camera), not in image
                     // coordinates: when the head turns, everyone shifts in the image, but not in the room.
                     var corners = new List<(Vector3 lowerLeft, Vector3 upperRight)>();
@@ -213,6 +239,116 @@ namespace Floret
                 worker = null;
             }
             finally { busy = false; }
+        }
+
+        static List<(float x, float y, float w, float h, float score)> ToImageBoxes(Tensor<float> coords, Tensor<float> scores, Tensor<float> classes, out List<int> classIds)
+        {
+            var found = new List<(float x, float y, float w, float h, float score)>();
+            classIds = new List<int>();
+            var scale = 1f / (1f - 2f * Pad);
+            for (var n = 0; n < coords.shape[0] && n < 16; n++)
+            {
+                // Model space: pixels in the 640 square, y down. Image space: 0..1, y up, bars removed.
+                float cx = coords[n, 0], cy = coords[n, 1], w = coords[n, 2], h = coords[n, 3];
+                var x0 = Mathf.Clamp01((cx - w / 2) / Size);
+                var x1 = Mathf.Clamp01((cx + w / 2) / Size);
+                var yTop = Mathf.Clamp01((1f - (cy - h / 2) / Size - Pad) * scale);
+                var yBottom = Mathf.Clamp01((1f - (cy + h / 2) / Size - Pad) * scale);
+                found.Add((x0, yBottom, x1 - x0, yTop - yBottom, scores[n]));
+                classIds.Add(classes != null ? Mathf.RoundToInt(classes[n]) : 0);
+            }
+            return found;
+        }
+
+        // New object detections: matched between updates in room angles like people, positions kept in room space.
+        void ShowObjectTracks(List<(float x, float y, float w, float h, float score)> found, List<int> classIds, Pose pose)
+        {
+            var corners = new List<(Vector3 lowerLeft, Vector3 upperRight)>();
+            var angular = new List<(float x, float y, float w, float h, float score)>();
+            foreach (var f in found)
+            {
+                var ll = RoomPoint(f.x, f.y, pose);
+                var ur = RoomPoint(f.x + f.w, f.y + f.h, pose);
+                corners.Add((ll, ur));
+                Vector2 a = Angles(ll - pose.position), b = Angles(ur - pose.position);
+                angular.Add((Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Abs(a.x - b.x), Mathf.Abs(a.y - b.y), f.score));
+            }
+            var tracks = objectTracker.Update(angular);
+            for (var i = 0; i < tracks.Count; i++)
+            {
+                var t = tracks[i];
+                var ll = corners[i].lowerLeft;
+                var ur = corners[i].upperRight;
+                if (!objects.TryGetValue(t.Id, out var o))
+                {
+                    o = new ObjectTarget { Id = t.Id, ShownLL = ll, ShownUR = ur };
+                    objects[t.Id] = o;
+                }
+                if (o.LastUpdate > 0f)
+                {
+                    var dt = Mathf.Max(0.05f, Time.unscaledTime - o.LastUpdate);
+                    o.VelLL = Vector3.Lerp(o.VelLL, ClampSpeed((ll - o.TargetLL) / dt), 0.6f);
+                    o.VelUR = Vector3.Lerp(o.VelUR, ClampSpeed((ur - o.TargetUR) / dt), 0.6f);
+                }
+                o.LastUpdate = Time.unscaledTime;
+                o.TargetLL = ll;
+                o.TargetUR = ur;
+                o.View = new Rect(found[i].x, found[i].y, found[i].w, found[i].h);
+                o.ClassId = classIds[i];
+                o.LastSeen = Time.unscaledTime;
+            }
+        }
+
+        // Every frame: slide objects towards their targets, find the one the view centre is on, and draw its highlight.
+        void UpdateObjects(float follow, float predict, float d, Texture texture)
+        {
+            expiredObjects.Clear();
+            gazeCandidates.Clear();
+            foreach (var kv in objects)
+            {
+                var o = kv.Value;
+                if (Time.unscaledTime - o.LastSeen > holdSeconds) { expiredObjects.Add(kv.Key); continue; }
+                var lead = Mathf.Min(Time.unscaledTime - o.LastUpdate, 0.5f) + predict;
+                o.ShownLL = Vector3.Lerp(o.ShownLL, o.TargetLL + o.VelLL * lead, follow);
+                o.ShownUR = Vector3.Lerp(o.ShownUR, o.TargetUR + o.VelUR * lead, follow);
+                if (!ShowBoxes) continue;
+                if (HeadBox(o, d, out var ll, out var ur) && ll.x <= 0f && ur.x >= 0f && ll.y <= 0f && ur.y >= 0f)
+                    gazeCandidates.Add((o.Id, (ur.x - ll.x) * (ur.y - ll.y)));
+            }
+            foreach (var id in expiredObjects) objects.Remove(id);
+
+            gaze.Update(Time.unscaledDeltaTime, gazeCandidates);
+            var sll = Vector3.zero;
+            var sur = Vector3.zero;
+            ObjectTarget shown = null;
+            var show = ShowBoxes && texture != null && gaze.Shown != 0 && objects.TryGetValue(gaze.Shown, out shown)
+                && HeadBox(shown, d, out sll, out sur);
+            if (!show)
+            {
+                highlight?.Hide();
+                TerminatorHud.ObjectScanned = false;
+                return;
+            }
+            if (highlight == null && outlineMaterial != null) highlight = new ObjectHighlight(boxParent, outlineMaterial);
+            if (highlight == null) return;
+            var obj = shown;
+            highlight.Set(sll, sur, obj.Id, obj.ClassId, texture, obj.View, gaze.ScanTime, gaze.Alpha);
+            TerminatorHud.ObjectScanned = true;
+        }
+
+        // The object's shown box in head space, projected onto the plane where the feed is drawn.
+        bool HeadBox(ObjectTarget o, float d, out Vector3 ll, out Vector3 ur)
+        {
+            ll = boxParent.InverseTransformPoint(o.ShownLL);
+            ur = boxParent.InverseTransformPoint(o.ShownUR);
+            if (ll.z < 0.1f || ur.z < 0.1f) return false;
+            ll *= d / ll.z;
+            ur *= d / ur.z;
+            var minX = Mathf.Min(ll.x, ur.x); var maxX = Mathf.Max(ll.x, ur.x);
+            var minY = Mathf.Min(ll.y, ur.y); var maxY = Mathf.Max(ll.y, ur.y);
+            ll = new Vector3(minX, minY, ll.z);
+            ur = new Vector3(maxX, maxY, ur.z);
+            return true;
         }
 
         Vector3 RoomPoint(float vx, float vy, Pose pose)
@@ -305,6 +441,7 @@ namespace Floret
                 targets.Remove(id);
             }
             TerminatorHud.TargetsVisible = targets.Count > 0;
+            UpdateObjects(follow, predict, d, texture);
         }
 
         // A detection that jumps (a new person taking over an id, a bad box) must not fling the prediction around.
@@ -322,12 +459,16 @@ namespace Floret
                 freeBoxes.Add(t.Box);
             }
             targets.Clear();
+            objects.Clear();
+            highlight?.Hide();
             TerminatorHud.TargetsVisible = false;
+            TerminatorHud.ObjectScanned = false;
         }
 
         void OnDestroy()
         {
             worker?.Dispose();
+            highlight?.Destroy();
             if (input != null) input.Release();
         }
     }

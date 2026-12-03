@@ -10,6 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 281369097519648968}
   - component: {fileID: 5510217005306028465}
+  - component: {fileID: 6604702357724476688}
   m_Layer: 0
   m_Name: HUDOverlay
   m_TagString: Untagged
@@ -47,3 +48,17 @@ MonoBehaviour:
   distance: 0.9
   seed: 7
   bodySize: 0.0042
+--- !u!114 &6604702357724476688
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6517907708577114803}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f2a14342fbad60e47880b80db73e5b44, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Floret.HudTypeSound
+  volume: 0.25
+  clickOverride: []

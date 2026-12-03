@@ -19,6 +19,8 @@ namespace Floret
 
         /// <summary>Set by PersonDetector while people are targeted: page text fades back so the target tables stay readable.</summary>
         public static bool TargetsVisible;
+        /// <summary>Set by PersonDetector while an object is being scanned (white outline + analysis table): page text dims the same way.</summary>
+        public static bool ObjectScanned;
         const float DimmedAlpha = 0.3f;
         float dim = 1f;
         const int MaxTexts = 6;
@@ -56,7 +58,7 @@ namespace Floret
             model.Tick(Time.unscaledDeltaTime);
             if (model.PageIndex != shownPage) BindPage();
 
-            dim = Mathf.MoveTowards(dim, TargetsVisible ? DimmedAlpha : 1f, Time.unscaledDeltaTime * 3f);
+            dim = Mathf.MoveTowards(dim, (TargetsVisible || ObjectScanned) ? DimmedAlpha : 1f, Time.unscaledDeltaTime * 3f);
             var alpha = model.Alpha * dim;
             var blocks = model.Page.Blocks;
             for (var i = 0; i < blocks.Length; i++)
@@ -67,6 +69,7 @@ namespace Floret
                 var typed = full.Substring(0, TerminatorHudModel.Reveal(full.Length, model.PageTime));
                 if (lastText[i] != typed)
                 {
+                    if (typed.Length > (lastText[i]?.Length ?? 0) && model.PageTime < TerminatorHudModel.RevealSeconds) HudTypeSound.Typed();
                     lastText[i] = typed;
                     pair.Main.text = typed;
                     pair.Shadow.text = typed;

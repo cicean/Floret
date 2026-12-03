@@ -171,6 +171,7 @@ namespace Floret.EditorTools
             zoomMat.SetFloat("_Brightness", RampBrightness);
             zoomMat.SetFloat("_Lift", RampLift);
             zoomMat.SetFloat("_OutGamma", RampOutGamma);
+            var outlineMat = FeedMaterial("Assets/Materials/FloretObjectOutline.mat", "Floret/ObjectOutline");
             var letterbox = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/FloretLetterbox.mat");
             if (letterbox == null)
             {
@@ -179,7 +180,7 @@ namespace Floret.EditorTools
             }
             var modelAsset = AssetDatabase.LoadAssetAtPath<Unity.InferenceEngine.ModelAsset>("Assets/Models/yolo11n-320.onnx");
             if (modelAsset == null) Debug.LogWarning("[Floret] Assets/Models/yolo11n-320.onnx not imported as a model; person detection stays off.");
-            Wire(detector, ("model", modelAsset), ("letterboxMaterial", letterbox), ("boxMaterial", targetCream), ("zoomMaterial", zoomMat),
+            Wire(detector, ("model", modelAsset), ("letterboxMaterial", letterbox), ("boxMaterial", targetCream), ("zoomMaterial", zoomMat), ("outlineMaterial", outlineMat),
                 ("camera_", left), ("display", display), ("boxParent", eye));
             hud.detectPeople = true;
             EditorUtility.SetDirty(hud);
@@ -254,6 +255,7 @@ namespace Floret.EditorTools
             Directory.CreateDirectory("Assets/Prefabs");
             var root = new GameObject("HUDOverlay");
             root.AddComponent<Floret.TerminatorHud>();
+            root.AddComponent<Floret.HudTypeSound>();      // teletype clicks while text types in
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, "Assets/Prefabs/HUDOverlay.prefab");
             Object.DestroyImmediate(root);
             return prefab;
