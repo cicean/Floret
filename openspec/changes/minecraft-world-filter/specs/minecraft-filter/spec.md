@@ -41,7 +41,7 @@ Cube faces SHALL be shaded by direction (top 1.0, front 0.8, sides 0.6, bottom 0
 ### Requirement: Permission and fallback
 The filter SHALL request the scene permission it needs for depth. If depth is not available or permission is refused, the filter SHALL still show cubes (all surfaces at a fixed far distance) and a short notice.
 
-#### Scenario: Permission refused
+#### Scenario: Permission refused (toast text: "allow the scene (spatial data) permission for real 3D")
 - **WHEN** the wearer refuses the permission
 - **THEN** a notice appears and the view stays a cube world without real geometry
 

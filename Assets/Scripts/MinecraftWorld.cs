@@ -26,6 +26,9 @@ namespace Floret
         bool haveRotation, haveIntrinsics;
         EnvironmentDepthManager depth;
         float nextDepthLog;
+        FilterToast toast;
+        float noticeAt = -1f;
+        float bornAt;
         Vector3 camPosition;
         int tuningVersion = -1;
 
@@ -52,6 +55,8 @@ namespace Floret
             r.receiveShadows = false;
 
             display = FindAnyObjectByType<CameraFrameDisplay>();
+            toast = FindAnyObjectByType<FilterToast>();
+            bornAt = Time.unscaledTime;
 
             // Real geometry: the headset's environment depth (needs the scene permission, asked once).
             depth = FindAnyObjectByType<EnvironmentDepthManager>(FindObjectsInactive.Include);
@@ -86,6 +91,16 @@ namespace Floret
             if (Time.unscaledTime >= nextDepthLog)
             {
                 nextDepthLog = Time.unscaledTime + 3f;
+                // Without depth the cubes sit on a flat far wall; say why, and repeat now and then until it is fixed.
+                var granted = Permission.HasUserAuthorizedPermission(OVRPermissionsRequester.ScenePermission);
+                var ready = depth != null && depth.IsDepthAvailable;
+                if (!ready && Time.unscaledTime - bornAt > 4f && Time.unscaledTime >= noticeAt)
+                {
+                    toast?.Show(!EnvironmentDepthManager.IsSupported ? "Minecraft: depth is not available on this device (flat view)"
+                        : !granted ? "Minecraft: allow the scene (spatial data) permission for real 3D"
+                        : "Minecraft: waiting for depth...", 5f);
+                    noticeAt = Time.unscaledTime + 20f;
+                }
                 Debug.Log($"[Floret] depth: manager={(depth != null)} supported={EnvironmentDepthManager.IsSupported} enabled={(depth != null && depth.enabled)} available={(depth != null && depth.IsDepthAvailable)} permission={Permission.HasUserAuthorizedPermission(OVRPermissionsRequester.ScenePermission)} scene={material.GetFloat("_SceneOn")}");
             }
             UpdateScene();

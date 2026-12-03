@@ -15,11 +15,12 @@ namespace Floret
             if (text != null) text.text = "";
         }
 
-        public void Show(string message)
+        /// <summary>Shows the message for `duration` seconds (default: the toast's own time).</summary>
+        public void Show(string message, float duration = -1f)
         {
             if (text == null) return;
             text.text = message;
-            hideAt = Time.unscaledTime + seconds;
+            hideAt = Time.unscaledTime + (duration > 0f ? duration : seconds);
         }
 
         void Update()
