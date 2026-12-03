@@ -56,3 +56,10 @@ crashlytics-build.properties
 # OS
 .DS_Store
 Thumbs.db
+
+# Meta XR dev agent settings: Unity rewrites this on every build and it holds a local server address and access token
+Assets/Resources/DevAgentSettings.asset
+Assets/Resources/DevAgentSettings.asset.meta
+
+# Scratch folder of unknown origin
+.utmp/
