@@ -24,6 +24,7 @@ namespace Floret
         CameraFrameDisplay display;
         Matrix4x4 camRotation = Matrix4x4.identity;
         bool haveRotation, haveIntrinsics;
+        static readonly int DepthTextureId = Shader.PropertyToID("_EnvironmentDepthTexture");
         EnvironmentDepthManager depth;
         float nextDepthLog;
         FilterToast toast;
@@ -88,6 +89,12 @@ namespace Floret
             }
 
             material.SetFloat("_DepthOn", depth != null && depth.enabled && depth.IsDepthAvailable ? 1f : 0f);
+            // Point filtering keeps the depth map from blending near and far surfaces into a surface that is not there.
+            if (depth != null && depth.IsDepthAvailable)
+            {
+                var depthTexture = Shader.GetGlobalTexture(DepthTextureId);
+                if (depthTexture != null && depthTexture.filterMode != FilterMode.Point) depthTexture.filterMode = FilterMode.Point;
+            }
             if (Time.unscaledTime >= nextDepthLog)
             {
                 nextDepthLog = Time.unscaledTime + 3f;

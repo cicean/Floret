@@ -93,6 +93,21 @@ Shader "Floret/MinecraftWorld"
                 return float3(clamp(vp, 0.01, 0.99), 1.0 - saturate(outside * 1.2));
             }
 
+            // Depth with the edge errors removed: point-filtered texture (set by MinecraftWorld), five taps in a cross, the
+            // nearest and the farthest dropped and the rest averaged, so flying pixels and one-texel flicker vanish.
+            float DepthAt(float2 uv)
+            {
+                float2 e = _EnvironmentDepthTexture_TexelSize.xy;
+                float a = min(SampleEnvironmentDepthLinear(uv), _FarDist);
+                float b = min(SampleEnvironmentDepthLinear(uv + float2(e.x, 0.0)), _FarDist);
+                float c = min(SampleEnvironmentDepthLinear(uv - float2(e.x, 0.0)), _FarDist);
+                float d = min(SampleEnvironmentDepthLinear(uv + float2(0.0, e.y)), _FarDist);
+                float f = min(SampleEnvironmentDepthLinear(uv - float2(0.0, e.y)), _FarDist);
+                float mn = min(min(min(a, b), min(c, d)), f);
+                float mx = max(max(max(a, b), max(c, d)), f);
+                return (a + b + c + d + f - mn - mx) / 3.0;
+            }
+
             float3 Tap(float3 sp) { return Grade(tex2Dlod(_SceneTex, float4(sp.xy, 0, 0)).rgb); }
 
             v2f vert(appdata v)
@@ -120,7 +135,7 @@ Shader "Floret/MinecraftWorld"
                 if (_DepthOn > 0.5)
                 {
                     float2 duv = (D.xy / D.w + 1.0) * 0.5;
-                    z = clamp(SampleEnvironmentDepthLinear(duv), 0.2, _FarDist);
+                    z = clamp(DepthAt(duv), 0.2, _FarDist);
                 }
                 float3 P = O + (W - O) * (z / dw);
 
