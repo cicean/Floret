@@ -30,3 +30,7 @@ MonoBehaviour:
   detectPeople: 1
   showTargetBoxes: 1
   overlayPrefab: {fileID: 6517907708577114803, guid: b9c3af8ef4b60aa429a232dfc9965765, type: 3}
+  soundProfile: 1
+  entryClip: {fileID: 0}
+  ambientClip: {fileID: 0}
+  ambientIsMusic: 0
