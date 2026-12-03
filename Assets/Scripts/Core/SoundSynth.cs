@@ -152,9 +152,9 @@ namespace Floret
 
                 // Drone: A1, never fully silent so the loop seam is continuous.
                 var dg = 0.35 + 0.65 * Ramp(bi, 0, 12) * (1 - Ramp(bi, 16, 20));
-                ph += Tau * 55.0 / Rate;
-                var saw = (ph / Math.PI) % 2.0 - 1.0;
-                var v = (Math.Sin(ph) * 0.8 + saw * 0.18 * Ramp(bi, 6, 12)) * dg * 0.55;
+                // A2 + a fifth (110 Hz is well clear of the 50/60 Hz mains-hum pitch); pure sines, no saw buzz.
+                ph += Tau * 110.0 / Rate;
+                var v = (Math.Sin(ph) * 0.75 + Math.Sin(ph * 1.5) * 0.2 * Ramp(bi, 6, 12)) * dg * 0.4;
 
                 // Pad: the bar's chord, three soft notes with a slow swell.
                 var pg = Ramp(bi, 4, 8) * (1 - Ramp(bi, 16, 19)) * 0.16;
@@ -171,9 +171,9 @@ namespace Floret
                 if (rg > 0)
                 {
                     var local = bi < 9 ? (bi - 4) / 4.0 : (bi - 10) / 2.0;
-                    var a = 0.02 + 0.5 * local * local;
-                    lp += a * ((rng.NextDouble() * 2 - 1) - lp);
-                    v += lp * rg * (0.4 + local);
+                    // A rising sine sweep, not noise: clean, no hiss.
+                    lp += Tau * (220.0 + 1100.0 * local * local) / Rate;
+                    v += Math.Sin(lp) * rg * (0.15 + 0.25 * local);
                 }
                 b[i] = (float)v;
             }
@@ -232,15 +232,8 @@ namespace Floret
 
         static void AddHat(float[] b, double start, double gain, Random rng)
         {
-            var s0 = (int)(start * Rate);
-            var n = (int)(0.03 * Rate);
-            double prev = 0;
-            for (var i = 0; i < n && s0 + i < b.Length; i++)
-            {
-                var x = rng.NextDouble() * 2 - 1;
-                var hp = x - prev; prev = x;   // crude high-pass
-                b[s0 + i] += (float)(hp * Math.Exp(-i / (0.008 * Rate)) * gain);
-            }
+            // A short tonal tick rather than white noise (noise hats read as a constant hiss once echoed).
+            AddPluck(b, start, rng.Next(2) == 0 ? 2637.0 : 3136.0, 0.07, gain * 1.6, 1);
         }
 
         // ---- Minecraft ------------------------------------------------------------------------------------------------
