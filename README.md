@@ -5,7 +5,7 @@ phone camera filter but for the whole room. Made by Choked Broccoli Studio.
 
 The first filter is a **surveillance-style HUD**: the whole view turns black and white, a red frame and data panels sit
 over it, and people in view get a red target box with a label (`TARGET 001 / PERSON 89%`). A second filter turns the
-view into **pixel art**.
+view into a **Minecraft world**.
 
 > Status: working MVP on a Quest 3. See [CHANGELOG.md](CHANGELOG.md) and [docs/test-notes.md](docs/test-notes.md).
 
@@ -14,7 +14,7 @@ view into **pixel art**.
 - **Immersive filtered view.** The middle of the view comes from the headset cameras (stereo, one camera per eye). The
   edges, which the cameras do not cover, come from the system passthrough with the same look. The camera picture fades
   into the edges, so there is no visible window.
-- **Filters.** HUD (black and white, red frame, side panels, person boxes) and Pixel art. Switch with the right controller.
+- **Filters.** HUD (black and white, red frame, side panels, person boxes), Matrix and Minecraft (the real room rebuilt as 3D cubes from the headset depth, needs the scene permission). Switch with the right controller.
 - **Person detection on the headset.** A small model (YOLO11n) runs a few times per second. Boxes are anchored in the
   room, smoothed, and keep the same id for the same person.
 - **Privacy.** Camera frames are processed on the device only. They are never saved or sent anywhere, and the built app
@@ -75,7 +75,7 @@ The same numbers are written to the device log every few seconds (`[Floret] perf
 Assets/
   Scripts/          Runtime: camera access, frame display, filters, HUD, person detection, debug readout
   Scripts/Core/     Pure logic with unit tests (filter selection, detection tracking)
-  Shaders/          Camera feed, black-and-white filter, pixel-art filter, letterbox for the model
+  Shaders/          Camera feed, black-and-white filter, Minecraft world (depth cubes), letterbox for the model
   Editor/           Project setup, scene builder, Android build
   Models/           yolo11n-320.onnx (person detector)
   Tests/EditMode/   Unit tests
@@ -88,7 +88,7 @@ openspec/           Specs, design and tasks for the change that built this MVP
 - `CameraAccessGate` asks for the headset camera permission and reports the state.
 - `CameraFrameDisplay` draws each eye's camera image on a quad placed from the camera intrinsics, and keeps it at the head
   pose of its frame so the picture does not swim when you turn.
-- The filter shaders (`FloretFilterGray`, `FloretFilterPixel`) restyle the image; the system passthrough layer gets the
+- The filter shaders (`FloretFilterGray`, `FloretFilterMinecraft`) restyle the image; the system passthrough layer gets the
   same look through its colour map.
 - `PersonDetector` runs the model a few layers per frame (so the frame rate holds), turns results into room-anchored boxes,
   and `DetectionTracker` keeps ids steady.
@@ -103,7 +103,7 @@ Indoor room, HUD filter with person detection on: 68 to 72 fps (target 72), came
 ## Known limits
 
 - The cameras see about 73 degrees; the display is about 110 degrees. The outer ring is the system passthrough with the
-  same grey look, not per-pixel camera processing. The pixel-art filter cannot pixelate that outer ring.
+  same grey look, not per-pixel camera processing. The Minecraft filter covers the whole view with cubes; beyond the camera view they only use the average colour.
 - Boxes trail a person who moves fast, because one detection takes 150 to 250 ms.
 - Boxes are placed at the distance the camera picture is drawn at (1 m), so they can be slightly off for objects very
   near or far, when the head moves sideways.

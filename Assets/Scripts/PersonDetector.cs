@@ -102,6 +102,25 @@ namespace Floret
             return into.Count;
         }
 
+        public struct Detection
+        {
+            public int Id, ClassId;           // ClassId is the COCO class (0 = person); Id is unique across people and objects
+            public Vector3 LowerLeft, UpperRight;
+        }
+
+        /// <summary>Everything currently tracked (people and objects) as room-space box corners with the COCO class.</summary>
+        public int CopyDetections(List<Detection> into)
+        {
+            into.Clear();
+            foreach (var t in targets.Values)
+                if (Time.unscaledTime - t.LastSeen <= holdSeconds)
+                    into.Add(new Detection { Id = t.Id, ClassId = 0, LowerLeft = t.ShownLL, UpperRight = t.ShownUR });
+            foreach (var o in objects.Values)
+                if (Time.unscaledTime - o.LastSeen <= holdSeconds)
+                    into.Add(new Detection { Id = 100000 + o.Id, ClassId = o.ClassId, LowerLeft = o.ShownLL, UpperRight = o.ShownUR });
+            return into.Count;
+        }
+
         public string Status { get; private set; } = "off";
 
         void Start()

@@ -7,8 +7,8 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: FloretFilterPixel
-  m_Shader: {fileID: 4800000, guid: 82c0c39a69d3e63498b266e55c71552a, type: 3}
+  m_Name: FloretMinecraftWorld
+  m_Shader: {fileID: 4800000, guid: 2385374cbc2b86c47a6016153f45c328, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -23,20 +23,24 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
-    - _MainTex:
+    - _SceneTex:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Columns: 160
-    - _Eye: 0
-    - _Feather: 0.12
-    - _Gain: 1.8
+    - _EdgeDark: 0.45
+    - _EdgeWidth: 0.06
+    - _FarDist: 4.5
+    - _Gain: 1
     - _Gamma: 0.6
-    - _Levels: 4
-    - _Rows: 120
-    - _Saturation: 1.25
+    - _Keep: 0.25
+    - _LightFloor: 0.25
+    - _LightSteps: 6
+    - _Reveal: 1
+    - _Saturation: 1.4
+    - _Size: 0.03
+    - _Voxel: 0.08
     m_Colors: []
   m_BuildTextureStacks: []
   m_AllowLocking: 1

@@ -28,6 +28,7 @@ namespace Floret
         FilterDefinition current;
         float appliedGain = 1f, nextMapUpdate;
         int tuningVersion;
+        int lastWantedFilter = -1;
 
         void OnEnable() => OVRManager.BoundaryVisibilityChanged += OnBoundaryChanged;
         void OnDisable() => OVRManager.BoundaryVisibilityChanged -= OnBoundaryChanged;
@@ -53,12 +54,20 @@ namespace Floret
             if (tuningVersion != LiveTuning.Version)
             {
                 tuningVersion = LiveTuning.Version;
+                // Dev aid: tune.json {"filter": n} jumps to the nth filter without the controller.
+                var want = Mathf.RoundToInt(LiveTuning.Get("filter", -1f));
+                if (want >= 0 && want != lastWantedFilter && filters != null && filters.Length > 0)
+                {
+                    lastWantedFilter = want;
+                    selection = new FilterSelection(filters.Length, want);
+                    Apply();
+                }
                 if (current != null && current.useRamp && passthroughLayer != null) ApplyRampMap(current);
                 if (detector != null) detector.Active = PeopleWanted(current);
             }
 
             // Auto exposure: rebuild the colour map (a few times a second at most) when the gain has moved noticeably.
-            if (current != null && current.autoExposure && exposure != null && Time.unscaledTime >= nextMapUpdate
+            if (current != null && current.autoExposure && current.useRamp && exposure != null && Time.unscaledTime >= nextMapUpdate
                 && Mathf.Abs(exposure.Gain - appliedGain) > 0.03f * appliedGain)
             {
                 nextMapUpdate = Time.unscaledTime + 0.25f;

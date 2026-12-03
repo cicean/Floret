@@ -13,7 +13,7 @@ All notable changes to Floret are recorded here. The format follows
   block, a right data panel and a bottom-left status bar on translucent dark panels.
 - **Person detection**: YOLO11n re-cut to a 320 by 320 input runs on the headset a few times per second, drawing a red target
   box with `TARGET 001 / PERSON 89%`, a short lock-on animation, room-anchored boxes with smoothing, and stable ids per person.
-- **Pixel-art filter**: big square cells, a few colour levels per channel, light ordered dither and an exposure lift for dark rooms.
+- **Minecraft filter** (replaces Pixel art): the real room rebuilt as 3D cubes from the headset depth (Meta Depth API). Each pixel is placed in the room, snapped to a world-fixed 6 cm cube and drawn as the true cube face seen from where you stand (perspective and parallax), 8x8 texels per face sampled from the camera so objects stay recognisable, Minecraft face shading (top 1.0, front 0.8, sides 0.6), block textures, stepped light, bright areas as pale glass. Needs the scene permission (USE_SCENE).
 - Controls: right controller A (next filter), B (raw view on and off), left controller X (debug readout).
 - Debug readout and log lines: frame rate against the display target with a low-frame-rate flag, camera frame age, camera state,
   detector state and run time (`[Floret] perf: ...`, `[Floret] detect: ...`).
@@ -43,7 +43,6 @@ All notable changes to Floret are recorded here. The format follows
 
 - Boxes trail a person who moves fast (one detection takes 150 to 250 ms).
 - A faint seam can remain where the camera picture meets the system passthrough, because the picture is drawn at 1 m.
-- The pixel-art filter cannot pixelate the outer ring, which comes from the system passthrough.
 - The "camera permission denied" notice text is too large.
 - The person model is GPL-3.0 / AGPL-3.0 licensed: fine for development, not cleared for a store release.
 - Not yet measured: street scene frame rate and latency; on-device session with a second headset owner.

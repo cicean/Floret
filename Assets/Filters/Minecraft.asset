@@ -10,23 +10,23 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: aebd1249a30608c4581788989d6f1935, type: 3}
-  m_Name: PixelArt
-  m_EditorClassIdentifier: 
-  displayName: Pixel art
-  feedMaterial: {fileID: 2100000, guid: 8991286b7374ac747ad42e759b9bc2e7, type: 2}
+  m_Name: Minecraft
+  m_EditorClassIdentifier: Assembly-CSharp::Floret.FilterDefinition
+  displayName: Minecraft
+  feedMaterial: {fileID: 0}
   stylePeriphery: 1
-  peripheryBrightness: 0.3
-  peripheryContrast: 0.1
-  peripherySaturation: 0.1
+  peripheryBrightness: 0.14
+  peripheryContrast: 0.15
+  peripherySaturation: -1
   useRamp: 0
   rampKind: 0
-  rampContrast: 0.35
-  rampBrightness: 0.05
+  rampContrast: 0.25
+  rampBrightness: 0.08
   rampLift: 0.55
-  systemPassthroughOnly: 0
-  autoExposure: 0
-  exposureTarget: 0.28
+  systemPassthroughOnly: 1
+  autoExposure: 1
+  exposureTarget: 0.25
   exposureLogAverage: 0
   detectPeople: 0
-  showTargetBoxes: 1
-  overlayPrefab: {fileID: 0}
+  showTargetBoxes: 0
+  overlayPrefab: {fileID: 1826950056119649446, guid: f9e368f275bf0884caeb56ada7250e39, type: 3}

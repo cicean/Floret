@@ -21,6 +21,40 @@ namespace Floret.EditorTools
             Add("com.unity.xr.openxr");
         }
 
+        /// <summary>Environment depth through OpenXR needs the Unity OpenXR Meta package (Meta SDK DepthProviderOpenXR).</summary>
+        public static void AddDepthPackage()
+        {
+            Add("com.unity.xr.meta-openxr");
+            EditorApplication.Exit(0);
+        }
+
+        /// <summary>Turns on what the depth API needs: OpenXR occlusion and session features, scene permission.</summary>
+        public static void EnableDepth()
+        {
+            // Features of newly added packages are only in the settings after a refresh.
+            var helpers = System.Type.GetType("UnityEditor.XR.OpenXR.Features.FeatureHelpers, Unity.XR.OpenXR.Editor");
+            var refresh = helpers?.GetMethod("RefreshFeatures", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            refresh?.Invoke(null, new object[] { BuildTargetGroup.Android });
+            Debug.Log("[Floret] RefreshFeatures " + (refresh != null ? "called" : "not found"));
+            var settings = UnityEngine.XR.OpenXR.OpenXRSettings.GetSettingsForBuildTargetGroup(BuildTargetGroup.Android);
+            var turnedOn = 0;
+            foreach (var feature in settings.GetFeatures<UnityEngine.XR.OpenXR.Features.OpenXRFeature>())
+            {
+                var n = feature.GetType().Name;
+                Debug.Log("[Floret] OpenXR feature: " + n + " enabled=" + feature.enabled);
+                if (n != "AROcclusionFeature" && n != "ARSessionFeature") continue;
+                feature.enabled = true;
+                EditorUtility.SetDirty(feature);
+                turnedOn++;
+            }
+            var config = OVRProjectConfig.CachedProjectConfig;
+            config.sceneSupport = OVRProjectConfig.FeatureSupport.Required;
+            OVRProjectConfig.CommitProjectConfig(config);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[Floret] Depth setup: {turnedOn} OpenXR features enabled, scene support required.");
+            EditorApplication.Exit(turnedOn == 2 ? 0 : 1);
+        }
+
         public static void AddTestFramework()
         {
             Add("com.unity.test-framework");

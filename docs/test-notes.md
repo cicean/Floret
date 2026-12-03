@@ -63,7 +63,7 @@ The 320x320 file in `Assets/Models/yolo11n-320.onnx` is the original 640 model w
 
 - 5.1: street measurements.
 - 5.2: on-device session with the second headset owner (not run yet).
-- 6.1: the pixel-art filter is built; needs a look on device (press A on the right controller).
+- 6.1: the Minecraft filter (replaced pixel art) is built; needs a look on device (press A on the right controller).
 
 ## Findings and next steps (to be completed after the second-headset session)
 

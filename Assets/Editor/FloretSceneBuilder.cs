@@ -147,8 +147,8 @@ namespace Floret.EditorTools
             hudMat.SetFloat("_Brightness", RampBrightness);
             hudMat.SetFloat("_Lift", RampLift);
             hudMat.SetFloat("_OutGamma", RampOutGamma);
-            var pixelMat = FeedMaterial("Assets/Materials/FloretFilterPixel.mat", "Floret/FilterPixelArt");
-            var pixel = FilterAsset("Assets/Filters/PixelArt.asset", "Pixel art", pixelMat, null, 0.1f, 0.3f, 0.1f);
+            var minecraft = MinecraftFilterAsset("Assets/Filters/Minecraft.asset", "Minecraft",
+                BuildMinecraftOverlay("Assets/Prefabs/MinecraftOverlay.prefab", "Assets/Materials/FloretMinecraftWorld.mat"));
             var hud = FilterAsset("Assets/Filters/HUD.asset", "HUD", hudMat, BuildHudOverlay());
             hud.useRamp = true;                      // periphery gets the same red ramp as the feed
             hud.rampContrast = RampContrast;
@@ -185,6 +185,13 @@ namespace Floret.EditorTools
             hud.detectPeople = true;
             EditorUtility.SetDirty(hud);
 
+            // Environment depth for the Minecraft filter: off until that filter turns it on, no occlusion keywords.
+            var depthGo = new GameObject("EnvironmentDepth");
+            depthGo.SetActive(true);
+            var depthManager = depthGo.AddComponent<Meta.XR.EnvironmentDepth.EnvironmentDepthManager>();
+            depthManager.OcclusionShadersMode = Meta.XR.EnvironmentDepth.OcclusionShadersMode.None;
+            depthManager.enabled = false;
+
             var controllerGo = new GameObject("FilterController");
             var controller = controllerGo.AddComponent<Floret.FilterController>();
             controllerGo.AddComponent<Floret.LiveTuning>();      // reads tune.json while tuning on device
@@ -195,7 +202,7 @@ namespace Floret.EditorTools
             list.arraySize = 3;
             list.GetArrayElementAtIndex(0).objectReferenceValue = hud;
             list.GetArrayElementAtIndex(1).objectReferenceValue = matrix;
-            list.GetArrayElementAtIndex(2).objectReferenceValue = pixel;
+            list.GetArrayElementAtIndex(2).objectReferenceValue = minecraft;
             cso.FindProperty("rawMaterial").objectReferenceValue = rawMat;
             cso.FindProperty("display").objectReferenceValue = display;
             cso.FindProperty("toast").objectReferenceValue = toast;
@@ -312,6 +319,35 @@ namespace Floret.EditorTools
             // People/face enhancement is OFF by default (the user found the tracking odd); tune.json "people": 1 turns it on.
             filter.detectPeople = false;
             filter.showTargetBoxes = false;          // never draw Terminator-style boxes in this filter
+            EditorUtility.SetDirty(filter);
+            return filter;
+        }
+
+        // Overlay prefab for the Minecraft filter: a host object with MinecraftWorld and its own cube material.
+        static GameObject BuildMinecraftOverlay(string prefabPath, string materialPath)
+        {
+            Directory.CreateDirectory("Assets/Prefabs");
+            var mat = FeedMaterial(materialPath, "Floret/MinecraftWorld");
+            EditorUtility.SetDirty(mat);
+            var root = new GameObject("MinecraftOverlay");
+            Wire(root.AddComponent<Floret.MinecraftWorld>(), ("template", mat));
+            var prefab = PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+            Object.DestroyImmediate(root);
+            return prefab;
+        }
+
+        // Full view through the cube overlay; the system passthrough is hidden behind it, the camera quads are off.
+        static Floret.FilterDefinition MinecraftFilterAsset(string path, string displayName, GameObject overlay)
+        {
+            var filter = FilterAsset(path, displayName, null, overlay);
+            filter.useRamp = false;
+            filter.stylePeriphery = false;           // natural passthrough until the cubes appear; never a colour map left from another filter
+            filter.systemPassthroughOnly = true;
+            filter.autoExposure = true;
+            filter.exposureTarget = MatrixExposureTarget;
+            filter.exposureLogAverage = false;
+            filter.detectPeople = false;             // real geometry gives objects their shape; no detection here
+            filter.showTargetBoxes = false;
             EditorUtility.SetDirty(filter);
             return filter;
         }
