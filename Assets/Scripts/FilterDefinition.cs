@@ -5,6 +5,8 @@ namespace Floret
     /// <summary>One selectable filter: how to draw the camera feed, the matching look for the periphery, and an optional overlay.</summary>
     public enum RampKind { Red, Green }
 
+    public enum SoundProfile { None, Hud, Matrix, Minecraft }
+
     [CreateAssetMenu(menuName = "Floret/Filter", fileName = "Filter")]
     public class FilterDefinition : ScriptableObject
     {
@@ -46,5 +48,15 @@ namespace Floret
 
         [Tooltip("Optional overlay (e.g. HUD) shown while this filter is active. Created under the centre eye.")]
         public GameObject overlayPrefab;
+
+        [Header("Sound (FilterAudio)")]
+        [Tooltip("Generated entry and ambient sounds for this filter.")]
+        public SoundProfile soundProfile;
+        [Tooltip("Optional replacement for the generated entry sound (played once on switching in).")]
+        public AudioClip entryClip;
+        [Tooltip("Optional replacement for the generated ambient loop.")]
+        public AudioClip ambientClip;
+        [Tooltip("The ambient clip is real music: play it from the start of the switch, instead of the generated entry sound and the delayed quiet bed.")]
+        public bool ambientIsMusic;
     }
 }

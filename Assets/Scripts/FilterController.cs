@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace Floret
@@ -22,6 +23,9 @@ namespace Floret
 
         [Tooltip("Person detector, switched on for filters that ask for it.")]
         [SerializeField] PersonDetector detector;
+
+        /// <summary>Raised after every switch; null means the raw view.</summary>
+        public event Action<FilterDefinition> FilterChanged;
 
         FilterSelection selection;
         GameObject overlay;
@@ -165,6 +169,7 @@ namespace Floret
 
             if (toast != null) toast.Show(CurrentName);
             Debug.Log("[Floret] filter: " + CurrentName);
+            FilterChanged?.Invoke(filter);
         }
     }
 }

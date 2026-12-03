@@ -195,8 +195,17 @@ namespace Floret.EditorTools
             var controllerGo = new GameObject("FilterController");
             var controller = controllerGo.AddComponent<Floret.FilterController>();
             controllerGo.AddComponent<Floret.LiveTuning>();      // reads tune.json while tuning on device
+            hud.soundProfile = Floret.SoundProfile.Hud;
+            matrix.soundProfile = Floret.SoundProfile.Matrix;
+            matrix.ambientClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/MatrixMusic.wav");
+            matrix.ambientIsMusic = matrix.ambientClip != null;   // original track; falls back to SoundSynth.MatrixMusic if missing
+            minecraft.soundProfile = Floret.SoundProfile.Minecraft;
+            EditorUtility.SetDirty(hud);
+            EditorUtility.SetDirty(matrix);
+            EditorUtility.SetDirty(minecraft);
             var autoExposure = controllerGo.AddComponent<Floret.AutoExposure>();
             Wire(autoExposure, ("camera_", left));
+            Wire(controllerGo.AddComponent<Floret.FilterAudio>(), ("controller", controller));
             var cso = new SerializedObject(controller);
             var list = cso.FindProperty("filters");
             list.arraySize = 3;

@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Floret.FilterDefinition
   displayName: Minecraft
   feedMaterial: {fileID: 0}
-  stylePeriphery: 1
+  stylePeriphery: 0
   peripheryBrightness: 0.14
   peripheryContrast: 0.15
   peripherySaturation: -1
@@ -30,3 +30,7 @@ MonoBehaviour:
   detectPeople: 0
   showTargetBoxes: 0
   overlayPrefab: {fileID: 1826950056119649446, guid: f9e368f275bf0884caeb56ada7250e39, type: 3}
+  soundProfile: 3
+  entryClip: {fileID: 0}
+  ambientClip: {fileID: 0}
+  ambientIsMusic: 0
