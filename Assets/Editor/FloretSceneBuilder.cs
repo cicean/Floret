@@ -370,23 +370,80 @@ namespace Floret.EditorTools
         // Tuned on the headset with tune.json (see openspec change matrix-rain-filter).
         const float MatrixContrast = 0.6f, MatrixBrightness = -0.3f, MatrixLift = 1.0f, MatrixExposureTarget = 0.25f;
 
-        const string IconPath ="Assets/Icons/FloretIcon.png";
+        // Icon art (made by a script, see the openspec change notes): the full icon, and the two layers Android's
+        // adaptive icon needs. The foreground keeps everything inside the middle 58 % of the image (the circular
+        // mask's safe zone); the background is plain dark with a soft green glow.
+        const string IconPath = "Assets/Icons/FloretIcon.png";
+        const string IconForegroundPath = "Assets/Icons/FloretIcon_fg.png";
+        const string IconBackgroundPath = "Assets/Icons/FloretIcon_bg.png";
 
-        /// <summary>Sets the default app icon (shown in the Quest library) from Assets/Icons/FloretIcon.png.</summary>
+        /// <summary>
+        /// Sets the app icon for Android: the default icon, and the adaptive icon (background + foreground; Unity 6.6 makes the round and legacy
+        /// icons from it). Without the adaptive layers Unity falls back to its own logo, which is what the Quest library showed.
+        /// </summary>
         public static void ApplyIcon()
         {
-            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(IconPath);
-            if (tex == null) { Debug.LogWarning("[Floret] Icon not found at " + IconPath); return; }
-            PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, new[] { tex }, IconKind.Any);
+            var full = LoadIcon(IconPath);
+            var foreground = LoadIcon(IconForegroundPath);
+            var background = LoadIcon(IconBackgroundPath);
+            if (full == null || foreground == null || background == null)
+            {
+                Debug.LogWarning("[Floret] Icon art missing under Assets/Icons; the app keeps its current icon.");
+                return;
+            }
+
+            PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, new[] { full }, IconKind.Any);
+
+            var android = UnityEditor.Build.NamedBuildTarget.Android;
+            SetPlatformIcons(android, UnityEditor.Android.AndroidPlatformIconKind.Adaptive, icon =>
+            {
+                icon.SetTexture(background, 0);    // layer 0: background
+                icon.SetTexture(foreground, 1);    // layer 1: foreground
+            });
+
             AssetDatabase.SaveAssets();
-            Debug.Log("[Floret] App icon set from " + IconPath);
+            Debug.Log("[Floret] App icon set (default and adaptive) from Assets/Icons");
         }
 
-        /// <summary>Build a development APK. Optional arg: -floretApk path (default Builds/Floret.apk).</summary>
+        static void SetPlatformIcons(UnityEditor.Build.NamedBuildTarget target, PlatformIconKind kind, System.Action<PlatformIcon> assign)
+        {
+            var icons = PlayerSettings.GetPlatformIcons(target, kind);
+            foreach (var icon in icons) assign(icon);
+            PlayerSettings.SetPlatformIcons(target, kind, icons);
+        }
+
+        // Icons are used at several sizes, so keep the source sharp: no compression, no mip maps.
+        static Texture2D LoadIcon(string path)
+        {
+            EnsureSharpImport(path);
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        static void EnsureSharpImport(string path)
+        {
+            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer == null) return;
+            var changed = importer.textureCompression != TextureImporterCompression.Uncompressed
+                          || importer.mipmapEnabled || !importer.alphaIsTransparency || importer.maxTextureSize < 1024;
+            importer.textureType = TextureImporterType.Default;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.mipmapEnabled = false;
+            importer.alphaIsTransparency = true;
+            importer.npotScale = TextureImporterNPOTScale.None;
+            importer.maxTextureSize = 2048;
+            if (changed) importer.SaveAndReimport();
+        }
+
+        /// <summary>
+        /// Build an APK. Optional args: -floretApk path (default Builds/Floret.apk, or Builds/Floret-release.apk with
+        /// -floretRelease), -floretRelease (a release build: no Development flag, so no script debugging overhead).
+        /// </summary>
         public static void BuildAndroid()
         {
             var path = "Builds/Floret.apk";
             var args = System.Environment.GetCommandLineArgs();
+            var release = System.Array.IndexOf(args, "-floretRelease") >= 0;
+            if (release) path = "Builds/Floret-release.apk";
             for (var i = 0; i < args.Length - 1; i++)
                 if (args[i] == "-floretApk") path = args[i + 1];
             Directory.CreateDirectory(Path.GetDirectoryName(path));
@@ -403,10 +460,10 @@ namespace Floret.EditorTools
                 scenes = new[] { ScenePath },
                 locationPathName = path,
                 target = BuildTarget.Android,
-                options = BuildOptions.Development,
+                options = release ? BuildOptions.None : BuildOptions.Development,
             };
             var report = BuildPipeline.BuildPlayer(options);
-            Debug.Log($"[Floret] Build result: {report.summary.result}, {report.summary.totalSize} bytes, {report.summary.totalErrors} errors -> {path}");
+            Debug.Log($"[Floret] {(release ? "release" : "development")} build result: {report.summary.result}, {report.summary.totalSize} bytes, {report.summary.totalErrors} errors -> {path}");
             EditorApplication.Exit(report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded ? 0 : 1);
         }
     }
