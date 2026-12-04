@@ -46,6 +46,15 @@ namespace Floret.Tests
         }
 
         [Test]
+        public void FourFilters_CycleHudMatrixMinecraftCupheadThenWrap()
+        {
+            var s = new FilterSelection(4);
+            for (var expected = 1; expected <= 3; expected++) { s.Next(); Assert.AreEqual(expected, s.Index); }
+            s.Next();
+            Assert.AreEqual(0, s.Index);
+        }
+
+        [Test]
         public void NoFilters_DoesNotThrow()
         {
             var s = new FilterSelection(0);

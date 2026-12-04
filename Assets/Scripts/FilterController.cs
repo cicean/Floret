@@ -67,6 +67,14 @@ namespace Floret
                     Apply();
                 }
                 if (current != null && current.useRamp && passthroughLayer != null) ApplyRampMap(current);
+                // Dev aid: tune.json "edge" (1/0) and "edgeR" "edgeG" "edgeB" "edgeA" try the passthrough ink on the headset.
+                if (current != null && current.edgeRendering && passthroughLayer != null)
+                {
+                    passthroughLayer.edgeRenderingEnabled = LiveTuning.Get("edge", 1f) > 0.5f;
+                    var c = current.edgeColor;
+                    passthroughLayer.edgeColor = new Color(LiveTuning.Get("edgeR", c.r), LiveTuning.Get("edgeG", c.g),
+                        LiveTuning.Get("edgeB", c.b), LiveTuning.Get("edgeA", c.a));
+                }
                 if (detector != null) detector.Active = PeopleWanted(current);
             }
 
@@ -108,6 +116,7 @@ namespace Floret
                 var tone = RedRamp.Tone(i / 255f, contrast, brightness, lift, gain);
                 float r, g, b;
                 if (kind == RampKind.Green) GreenRamp.Evaluate(tone, out r, out g, out b);
+                else if (kind == RampKind.Cuphead) CupheadRamp.Evaluate(tone, out r, out g, out b);
                 else RedRamp.Evaluate(tone, out r, out g, out b);
                 map[i] = new Color(r, g, b, 1f);
             }
@@ -118,8 +127,34 @@ namespace Floret
         static bool PeopleWanted(FilterDefinition filter) =>
             filter != null && (filter.detectPeople || LiveTuning.Get("people", 0f) > 0.5f);
 
+        // Cuphead: a 3D colour LUT (not the grey ramp), so the system passthrough keeps real hue while posterised into
+        // the same five flat tones the overlay uses. Rebuilt with the auto exposure gain, like the ramp map.
+        const int LutSize = 32;
+        OVRPassthroughColorLut cupheadLut;
+        Color[] lutColors;
+
+        void OnDestroy() { cupheadLut?.Dispose(); }
+
+        void ApplyCupheadLut(FilterDefinition filter)
+        {
+            // Fixed gain unless the filter asks for auto exposure: a gain that follows the scene moves every band edge over the whole view.
+            appliedGain = filter.autoExposure && exposure != null ? exposure.Gain : LiveTuning.Get("fixedGain", filter.fixedGain);
+            if (lutColors == null) lutColors = new Color[LutSize * LutSize * LutSize];
+            CupheadLut.Fill(lutColors, LutSize, appliedGain,
+                LiveTuning.Get("rampLift", filter.rampLift), LiveTuning.Get("lutHue", CupheadHue));
+            if (cupheadLut == null || !cupheadLut.IsValid)
+                cupheadLut = new OVRPassthroughColorLut(lutColors, OVRPassthroughColorLut.ColorChannels.Rgb);
+            else
+                cupheadLut.UpdateFrom(lutColors);
+            passthroughLayer.SetColorLut(cupheadLut, 1f);
+        }
+
+        /// <summary>How much of the real hue the Cuphead look keeps (the overlay shader's _Sat must match).</summary>
+        public const float CupheadHue = 0.9f;
+
         void ApplyRampMap(FilterDefinition filter)
         {
+            if (filter.rampKind == RampKind.Cuphead) { ApplyCupheadLut(filter); return; }
             appliedGain = filter.autoExposure && exposure != null ? exposure.Gain : 1f;
             // LiveTuning (tune.json) can override the tone while tuning on device.
             passthroughLayer.SetColorMap(BuildRampMap(filter.rampKind,
@@ -154,6 +189,11 @@ namespace Floret
                         filter.peripheryBrightness, filter.peripheryContrast, filter.peripherySaturation);
                 else
                     passthroughLayer.DisableColorMap();
+
+                // Edges drawn by the system over the whole passthrough view (Cuphead ink); off for every other filter.
+                var edges = filter != null && filter.edgeRendering;
+                passthroughLayer.edgeRenderingEnabled = edges;
+                if (edges) passthroughLayer.edgeColor = filter.edgeColor;
             }
 
             if (detector != null)

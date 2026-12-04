@@ -14,6 +14,7 @@ All notable changes to Floret are recorded here. The format follows
 - **Person detection**: YOLO11n re-cut to a 320 by 320 input runs on the headset a few times per second, drawing a red target
   box with `TARGET 001 / PERSON 89%`, a short lock-on animation, room-anchored boxes with smoothing, and stable ids per person.
 - **Minecraft filter** (replaces Pixel art): the real room rebuilt as 3D cubes from the headset depth (Meta Depth API). Each pixel is placed in the room, snapped to a world-fixed 6 cm cube and drawn as the true cube face seen from where you stand (perspective and parallax), 8x8 texels per face sampled from the camera so objects stay recognisable, Minecraft face shading (top 1.0, front 0.8, sides 0.6), block textures, stepped light, bright areas as pale glass. Needs the scene permission (USE_SCENE).
+- **Cuphead filter** (4th, after Minecraft): the whole view redrawn as a 1930s hand-drawn cartoon: flat cel fills in a faded vintage palette, black hand-inked outlines of varying width, room-fixed paper/gouache texture, old-film grain, dust, scratches, flicker and vignette, and a 12 Hz "boil" that re-draws lines and texture. Procedural shader only; no new permission. Reference: Cuphead footage. Sound is a follow-up.
 - Controls: right controller A (next filter), B (raw view on and off), left controller X (debug readout).
 - Debug readout and log lines: frame rate against the display target with a low-frame-rate flag, camera frame age, camera state,
   detector state and run time (`[Floret] perf: ...`, `[Floret] detect: ...`).

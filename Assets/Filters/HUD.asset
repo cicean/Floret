@@ -23,6 +23,9 @@ MonoBehaviour:
   rampContrast: 0.3
   rampBrightness: 0.04
   rampLift: 0.8
+  edgeRendering: 0
+  edgeColor: {r: 0.06, g: 0.04, b: 0.05, a: 1}
+  fixedGain: 1.6
   systemPassthroughOnly: 1
   autoExposure: 1
   exposureTarget: 0.28
