@@ -14,7 +14,7 @@ view into a **Minecraft world**.
 - **Immersive filtered view.** The middle of the view comes from the headset cameras (stereo, one camera per eye). The
   edges, which the cameras do not cover, come from the system passthrough with the same look. The camera picture fades
   into the edges, so there is no visible window.
-- **Filters.** HUD (black and white, red frame, side panels, person boxes), Matrix and Minecraft (the real room rebuilt as 3D cubes from the headset depth, needs the scene permission). Switch with the right controller.
+- **Filters.** HUD (black and white, red frame, side panels, person boxes), Matrix, Minecraft (the real room rebuilt as 3D cubes from the headset depth, needs the scene permission) and Cuphead (a 1930s hand-drawn cartoon: cel fills, ink outlines, paper texture, film grain, 12 Hz boil). Switch with the right controller.
 - **Person detection on the headset.** A small model (YOLO11n) runs a few times per second. Boxes are anchored in the
   room, smoothed, and keep the same id for the same person.
 - **Privacy.** Camera frames are processed on the device only. They are never saved or sent anywhere, and the built app
@@ -75,7 +75,7 @@ The same numbers are written to the device log every few seconds (`[Floret] perf
 Assets/
   Scripts/          Runtime: camera access, frame display, filters, HUD, person detection, debug readout
   Scripts/Core/     Pure logic with unit tests (filter selection, detection tracking)
-  Shaders/          Camera feed, black-and-white filter, Minecraft world (depth cubes), letterbox for the model
+  Shaders/          Camera feed, black-and-white filter, Minecraft world (depth cubes), Cuphead toon, letterbox for the model
   Editor/           Project setup, scene builder, Android build
   Models/           yolo11n-320.onnx (person detector)
   Tests/EditMode/   Unit tests

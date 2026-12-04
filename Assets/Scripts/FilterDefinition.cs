@@ -3,9 +3,9 @@ using UnityEngine;
 namespace Floret
 {
     /// <summary>One selectable filter: how to draw the camera feed, the matching look for the periphery, and an optional overlay.</summary>
-    public enum RampKind { Red, Green }
+    public enum RampKind { Red, Green, Cuphead }
 
-    public enum SoundProfile { None, Hud, Matrix, Minecraft }
+    public enum SoundProfile { None, Hud, Matrix, Minecraft, Cuphead }
 
     [CreateAssetMenu(menuName = "Floret/Filter", fileName = "Filter")]
     public class FilterDefinition : ScriptableObject
@@ -30,6 +30,13 @@ namespace Floret
         [Range(-1f, 1f)] public float rampBrightness = 0.08f;
         [Tooltip("Shadow lift (gamma). Below 1 brightens shadows so dim rooms keep detail.")]
         [Range(0.3f, 1.5f)] public float rampLift = 0.55f;
+
+        [Header("Passthrough edges (Cuphead ink)")]
+        [Tooltip("Let the system passthrough layer draw edges over the whole view (full field of view, real detail, no dependence on the camera picture).")]
+        public bool edgeRendering;
+        public Color edgeColor = new Color(0.06f, 0.04f, 0.05f, 1f);
+        [Tooltip("Fixed exposure gain for the Cuphead colour LUT when auto exposure is off (a moving gain would shift the flat bands and read as flicker).")]
+        [Range(0.5f, 4f)] public float fixedGain = 1.6f;
 
         [Header("Full-field mode")]
         [Tooltip("Hide the camera-image quads and colour the whole view through the system passthrough layer only: uniform, always on, no window edge. Camera frames are still used for detection and the zoom box.")]

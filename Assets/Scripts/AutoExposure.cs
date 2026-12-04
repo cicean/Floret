@@ -22,7 +22,21 @@ namespace Floret
         bool pending;
         float next;
 
-        public bool Active { get; set; }
+        bool active;
+
+        /// <summary>
+        /// Turning it off puts the global exposure back to 1, so a filter without auto exposure (Cuphead) does not inherit the
+        /// last gain of the previous filter.
+        /// </summary>
+        public bool Active
+        {
+            get => active;
+            set
+            {
+                if (active && !value) { Gain = 1f; Shader.SetGlobalFloat("_FloretExposure", 1f); }
+                active = value;
+            }
+        }
 
         /// <summary>Set per filter by FilterController (tune.json can still override while tuning).</summary>
         public float Target { get; set; } = 0.28f;
