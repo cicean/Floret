@@ -274,6 +274,122 @@ namespace Floret
             return Finish(b, 0.7f, 0.1f);
         }
 
+        // ---- Cuphead --------------------------------------------------------------------------------------------------
+
+        // One "tack piano" note: two slightly detuned strings, five partials, fast decay (the rinky-tink of 1930s rag).
+        static void HonkyNote(float[] b, double start, double freq, double seconds, double gain)
+        {
+            var s0 = (int)(start * Rate);
+            var n = (int)(seconds * Rate);
+            for (var i = 0; i < n && s0 + i < b.Length; i++)
+            {
+                var t = i / (double)Rate;
+                var v = 0.0;
+                for (var p = 1; p <= 5; p++)
+                {
+                    var decay = Math.Exp(-t * (3.0 + p * 2.2) / Math.Max(0.15, seconds));
+                    v += (Math.Sin(Tau * freq * p * t) + Math.Sin(Tau * freq * 1.006 * p * t)) * 0.5 / p * decay;
+                }
+                b[s0 + i] += (float)(v * Math.Min(1.0, t / 0.002) * gain);
+            }
+        }
+
+        // Sparse record-crackle pops over the whole buffer, so the music sounds like an old shellac disc.
+        static void Crackle(float[] b, Random rng, double density, double gain)
+        {
+            for (var i = 0; i < b.Length - 1; i++)
+            {
+                if (rng.NextDouble() >= density) continue;
+                var a = (rng.NextDouble() - 0.5) * 2.0 * gain * (0.3 + rng.NextDouble());
+                b[i] += (float)a;
+                b[i + 1] -= (float)(a * 0.6);
+            }
+        }
+
+        /// <summary>
+        /// About 26.7 s of original 1930s ragtime in C at 144 BPM, loop-safe: stride piano (bass on beats 1 and 3, chord on 2 and 4)
+        /// under a syncopated swung right-hand melody over a 16-bar turnaround (C, A7, D7, G7, C, A7, Dm, G7, twice), with a short
+        /// slap echo and record crackle. Deterministic by seed.
+        /// </summary>
+        public static float[] CupheadMusic(int seed = 11)
+        {
+            const double Bpm = 144.0;
+            const int Bars = 16;
+            var beat = 60.0 / Bpm;
+            var bar = beat * 4;
+            var b = Buffer((float)(bar * Bars));
+            var rng = new Random(seed);
+
+            // Per chord of the 8-bar form: bass root and fifth, the chord shell, and the melody pool (an octave up).
+            var roots = new[] { 65.41, 55.00, 73.42, 49.00, 65.41, 55.00, 73.42, 49.00 };
+            var fifths = new[] { 98.00, 82.41, 110.00, 73.42, 98.00, 82.41, 110.00, 73.42 };
+            var shells = new[]
+            {
+                new[] { 261.63, 329.63, 392.00 }, new[] { 277.18, 329.63, 392.00 },
+                new[] { 261.63, 293.66, 369.99 }, new[] { 246.94, 293.66, 349.23 },
+                new[] { 261.63, 329.63, 392.00 }, new[] { 277.18, 329.63, 392.00 },
+                new[] { 261.63, 293.66, 349.23 }, new[] { 246.94, 293.66, 349.23 },
+            };
+            var pools = new[]
+            {
+                new[] { 523.25, 587.33, 659.25, 783.99, 880.00 },
+                new[] { 493.88, 554.37, 659.25, 783.99, 880.00 },
+                new[] { 523.25, 587.33, 739.99, 880.00, 987.77 },
+                new[] { 493.88, 587.33, 698.46, 783.99, 987.77 },
+                new[] { 523.25, 587.33, 659.25, 783.99, 880.00 },
+                new[] { 493.88, 554.37, 659.25, 783.99, 880.00 },
+                new[] { 523.25, 587.33, 698.46, 880.00, 1046.50 },
+                new[] { 493.88, 587.33, 698.46, 783.99, 987.77 },
+            };
+            // Syncopated eighth-note patterns (slots 0..7 of a bar); the melody picks one per bar.
+            var rhythms = new[]
+            {
+                new[] { 0, 2, 3, 5, 6 }, new[] { 0, 1, 3, 4, 6 }, new[] { 0, 3, 4, 6, 7 }, new[] { 1, 2, 4, 5, 7 },
+            };
+
+            var pos = 2;    // position in the melody pool, random walk
+            for (var bi = 0; bi < Bars; bi++)
+            {
+                var c = bi % 8;
+                var t0 = bi * bar;
+                // Stride left hand.
+                HonkyNote(b, t0, roots[c], 0.55, 0.55);
+                HonkyNote(b, t0 + 2 * beat, fifths[c], 0.5, 0.5);
+                foreach (var beatIndex in new[] { 1, 3 })
+                    foreach (var f in shells[c])
+                        HonkyNote(b, t0 + beatIndex * beat, f, 0.28, 0.2);
+
+                // Swung syncopated right hand.
+                var pattern = rhythms[rng.Next(rhythms.Length)];
+                var pool = pools[c];
+                foreach (var slot in pattern)
+                {
+                    pos = Math.Max(0, Math.Min(pool.Length - 1, pos + rng.Next(-2, 3)));
+                    var swing = slot % 2 == 1 ? beat * 0.12 : 0.0;
+                    HonkyNote(b, t0 + slot * beat / 2 + swing, pool[pos], 0.3, 0.45);
+                }
+            }
+
+            // Short slap echo, then the crackle.
+            var dry = (float[])b.Clone();
+            var d = (int)(0.11 * Rate);
+            for (var i = d; i < b.Length; i++) b[i] += dry[i - d] * 0.2f;
+            Crackle(b, rng, 0.00018, 0.05);
+            return Finish(b, 0.8f, 0.05f);
+        }
+
+        /// <summary>1.6 s: a needle dropping on a record (crackle), then a quick rising piano flourish ending on a C major chord.</summary>
+        public static float[] CupheadEntry(int seed = 12)
+        {
+            var b = Buffer(1.6f);
+            var rng = new Random(seed);
+            var notes = new[] { 261.63, 329.63, 392.00, 523.25, 659.25, 783.99, 1046.50 };
+            for (var k = 0; k < notes.Length; k++) HonkyNote(b, 0.35 + k * 0.07, notes[k], 0.35, 0.4);
+            foreach (var f in new[] { 261.63, 329.63, 392.00, 523.25 }) HonkyNote(b, 0.95, f, 0.6, 0.35);
+            Crackle(b, rng, 0.0009, 0.18);
+            return Finish(b, 0.8f, 0.01f);
+        }
+
         // ---- HUD ------------------------------------------------------------------------------------------------------
 
         /// <summary>0.35 s rising sweep 400 -> 1400 Hz with a short click at the start.</summary>

@@ -24,12 +24,15 @@ namespace Floret
         bool[] ambientMusic;
         int ambientIndex;
         volatile float[] musicData;     // Matrix music, rendered on a worker thread (about a second of DSP)
-        AudioClip matrixMusic;
-        AudioClip hudEntry, matrixEntry, matrixAmbient, minecraftEntry, minecraftAmbient;
+        volatile float[] cupheadData;   // Cuphead ragtime, rendered on a worker thread too
+        AudioClip matrixMusic, cupheadMusic;
+        AudioClip hudEntry, matrixEntry, matrixAmbient, minecraftEntry, minecraftAmbient, cupheadEntry;
 
         void Awake()
         {
             System.Threading.Tasks.Task.Run(() => { musicData = SoundSynth.MatrixMusic(); });
+            System.Threading.Tasks.Task.Run(() => { cupheadData = SoundSynth.CupheadMusic(); });
+            cupheadEntry = Make("CupheadEntry", SoundSynth.CupheadEntry(), false);
             hudEntry = Make("HudEntry", SoundSynth.HudEntry(), false);
             matrixEntry = Make("MatrixEntry", SoundSynth.MatrixEntry(), false);
             matrixAmbient = Make("MatrixAmbient", SoundSynth.MatrixAmbient(), true);
@@ -67,6 +70,7 @@ namespace Floret
             if (OVRInput.GetDown(OVRInput.Button.PrimaryThumbstick, OVRInput.Controller.RTouch)) SetMuted(!Muted);
 
             if (musicData != null && matrixMusic == null) { matrixMusic = Make("MatrixMusic", musicData, true); musicData = null; }
+            if (cupheadData != null && cupheadMusic == null) { cupheadMusic = Make("CupheadMusic", cupheadData, true); cupheadData = null; }
 
             // Fade the ambient sources towards their targets; a source that reached silence stops.
             for (var i = 0; i < ambient.Length; i++)
@@ -103,6 +107,7 @@ namespace Floret
             AudioClip entryClip = filter.entryClip, ambientClip = filter.ambientClip;
             var generatedMusic = false;
             if (ambientClip == null && filter.soundProfile == SoundProfile.Matrix && matrixMusic != null) { ambientClip = matrixMusic; generatedMusic = true; }
+            if (ambientClip == null && filter.soundProfile == SoundProfile.Cuphead && cupheadMusic != null) { ambientClip = cupheadMusic; generatedMusic = true; }
             if ((filter.ambientIsMusic || generatedMusic) && ambientClip != null)
             {
                 // Music replaces the generated entry and starts at once, at the entry level.
@@ -121,6 +126,8 @@ namespace Floret
                 case SoundProfile.Hud: entryClip = entryClip != null ? entryClip : hudEntry; break;
                 case SoundProfile.Matrix: entryClip = entryClip != null ? entryClip : matrixEntry; ambientClip = ambientClip != null ? ambientClip : matrixAmbient; break;
                 case SoundProfile.Minecraft: entryClip = entryClip != null ? entryClip : minecraftEntry; ambientClip = ambientClip != null ? ambientClip : minecraftAmbient; break;
+                // Cuphead: the ragtime music starts at once when ready (above); before that, just the needle-drop flourish.
+                case SoundProfile.Cuphead: entryClip = entryClip != null ? entryClip : cupheadEntry; break;
             }
 
             if (entryClip != null)

@@ -149,6 +149,8 @@ namespace Floret.EditorTools
             hudMat.SetFloat("_OutGamma", RampOutGamma);
             var minecraft = MinecraftFilterAsset("Assets/Filters/Minecraft.asset", "Minecraft",
                 BuildMinecraftOverlay("Assets/Prefabs/MinecraftOverlay.prefab", "Assets/Materials/FloretMinecraftWorld.mat"));
+            var cuphead = CupheadFilterAsset("Assets/Filters/Cuphead.asset", "Cuphead",
+                BuildCupheadOverlay("Assets/Prefabs/CupheadOverlay.prefab", "Assets/Materials/FloretCupheadToon.mat"));
             var hud = FilterAsset("Assets/Filters/HUD.asset", "HUD", hudMat, BuildHudOverlay());
             hud.useRamp = true;                      // periphery gets the same red ramp as the feed
             hud.rampContrast = RampContrast;
@@ -208,10 +210,11 @@ namespace Floret.EditorTools
             Wire(controllerGo.AddComponent<Floret.FilterAudio>(), ("controller", controller));
             var cso = new SerializedObject(controller);
             var list = cso.FindProperty("filters");
-            list.arraySize = 3;
+            list.arraySize = 4;
             list.GetArrayElementAtIndex(0).objectReferenceValue = hud;
             list.GetArrayElementAtIndex(1).objectReferenceValue = matrix;
             list.GetArrayElementAtIndex(2).objectReferenceValue = minecraft;
+            list.GetArrayElementAtIndex(3).objectReferenceValue = cuphead;
             cso.FindProperty("rawMaterial").objectReferenceValue = rawMat;
             cso.FindProperty("display").objectReferenceValue = display;
             cso.FindProperty("toast").objectReferenceValue = toast;
@@ -357,6 +360,51 @@ namespace Floret.EditorTools
             filter.exposureLogAverage = false;
             filter.detectPeople = false;             // real geometry gives objects their shape; no detection here
             filter.showTargetBoxes = false;
+            EditorUtility.SetDirty(filter);
+            return filter;
+        }
+
+        // Overlay prefab for the Cuphead filter: a host object with CupheadToon and its own toon material.
+        static GameObject BuildCupheadOverlay(string prefabPath, string materialPath)
+        {
+            Directory.CreateDirectory("Assets/Prefabs");
+            var mat = FeedMaterial(materialPath, "Floret/CupheadToon");
+            // Tuned on a Quest 3 in a dim room (2026-12-03); same numbers as the shader defaults.
+            mat.SetFloat("_Bands", 5f); mat.SetFloat("_Gain", 1.6f); mat.SetFloat("_BandSoft", 0.25f); mat.SetFloat("_Wobble", 0.6f); mat.SetFloat("_Flicker", 0f); mat.SetFloat("_Sat", 0.6f);
+            mat.SetFloat("_LineLo", 0.18f); mat.SetFloat("_LineHi", 0.36f); mat.SetFloat("_Gap", 0.2f); mat.SetFloat("_LineWidth", 2.2f); mat.SetFloat("_ChromaEdge", 1.5f);
+            mat.SetFloat("_Paper", 0.4f); mat.SetFloat("_Scan", 0.12f); mat.SetFloat("_Grain", 0.04f); mat.SetFloat("_Scratch", 0.5f); mat.SetFloat("_Dust", 0.3f); mat.SetFloat("_Vignette", 0.25f); mat.SetFloat("_FilmOnly", 1f); mat.SetFloat("_ToneGamma", 0.8f); mat.SetFloat("_ToneFloor", 0.12f);
+            EditorUtility.SetDirty(mat);
+            var root = new GameObject("CupheadOverlay");
+            Wire(root.AddComponent<Floret.CupheadToon>(), ("template", mat));
+            var prefab = PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+            Object.DestroyImmediate(root);
+            return prefab;
+        }
+
+        // Cartoon overlay inside the camera's view; the system passthrough around it gets a faded, low-saturation sepia.
+        static Floret.FilterDefinition CupheadFilterAsset(string path, string displayName, GameObject overlay)
+        {
+            var filter = FilterAsset(path, displayName, null, overlay);
+            // The system passthrough does the whole picture over the full field of view: the Cuphead colour LUT (flat vintage
+            // bands with real hue) and edge rendering (black ink). The overlay only adds old-film grain, scratches and
+            // vignette. No camera picture is involved, so there is no frame and no blurry surround. Fixed gain (no auto
+            // exposure): a moving gain would shift the flat bands and read as flicker.
+            filter.useRamp = true;
+            filter.rampKind = Floret.RampKind.Cuphead;
+            filter.rampContrast = 0f;
+            filter.rampBrightness = 0f;
+            filter.rampLift = 0.8f;
+            filter.stylePeriphery = true;
+            filter.systemPassthroughOnly = true;
+            filter.autoExposure = false;
+            filter.fixedGain = 1.6f;
+            filter.edgeRendering = true;
+            filter.edgeColor = new Color(0.03f, 0.02f, 0.02f, 1f);
+            filter.exposureTarget = 0.55f;
+            filter.exposureLogAverage = false;
+            filter.detectPeople = false;
+            filter.showTargetBoxes = false;
+            filter.soundProfile = Floret.SoundProfile.Cuphead;   // generated 1930s ragtime music and a needle-drop entry
             EditorUtility.SetDirty(filter);
             return filter;
         }

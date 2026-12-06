@@ -22,6 +22,15 @@ namespace Floret.Tests
         [Test] public void MinecraftEntry_IsValid() => AssertValid(SoundSynth.MinecraftEntry(), 1.9f);
         [Test] public void MinecraftAmbient_IsValid() => AssertValid(SoundSynth.MinecraftAmbient(), 40f);
         [Test] public void HudEntry_IsValid() => AssertValid(SoundSynth.HudEntry(), 0.35f);
+        [Test] public void CupheadEntry_IsValid() => AssertValid(SoundSynth.CupheadEntry(), 1.6f);
+        [Test] public void CupheadMusic_IsValid() => AssertValid(SoundSynth.CupheadMusic(), 16 * 4 * 60f / 144f);
+
+        [Test]
+        public void CupheadMusic_IsDeterministic_AndSeedChangesIt()
+        {
+            CollectionAssert.AreEqual(SoundSynth.CupheadMusic(5), SoundSynth.CupheadMusic(5));
+            CollectionAssert.AreNotEqual(SoundSynth.CupheadMusic(5), SoundSynth.CupheadMusic(6));
+        }
 
         [Test]
         public void MatrixMusic_IsValid_BuildsUp_AndLoopsCleanly()
