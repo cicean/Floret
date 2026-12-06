@@ -81,7 +81,7 @@ namespace Floret.EditorTools
 
             var android = UnityEditor.Build.NamedBuildTarget.Android;
             PlayerSettings.SetApplicationIdentifier(android, PackageName);
-            PlayerSettings.productName = "Floret";
+            PlayerSettings.productName = "HyperDream";
             PlayerSettings.companyName = "Choked Broccoli Studio";
             PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
