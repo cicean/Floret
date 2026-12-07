@@ -71,19 +71,18 @@ The same numbers are written to the device log every few seconds (`[Floret] perf
 
 ## Models
 
-The Terminator filter needs two YOLO11 models that are **not in the repository** (exported locally, Ultralytics weights, AGPL-3.0):
-`Assets/Models/yolo11n-seg-416.onnx` (people, animals and objects with silhouette masks) and `Assets/Models/yolo11n-pose-416.onnx`
-(body joints for the wire grids and the face for the head analysis). Export them once, then regenerate the scene:
+The Terminator filter runs two YOLO11 models that are **in the repository** under `Assets/Models/` (Ultralytics weights, AGPL-3.0):
+`yolo11n-seg-416.onnx` (people, animals and objects with silhouette masks) and `yolo11n-pose-416.onnx` (body joints for the wire grids,
+the face for the head analysis). A fresh clone runs without any extra step. `yolo11n-320.onnx` (older, boxes only) is no longer used.
+
+To re-export them (for example at another size), with Python and `pip install ultralytics onnx onnxslim`:
 
 ```
-pip install ultralytics onnx onnxslim
 yolo export model=yolo11n-seg.pt  format=onnx imgsz=416 opset=17 simplify=True
 yolo export model=yolo11n-pose.pt format=onnx imgsz=416 opset=17 simplify=True
 ```
 
-Copy the two `.onnx` files into `Assets/Models/` (renamed `yolo11n-seg-416.onnx` and `yolo11n-pose-416.onnx`), then run
-`Floret.EditorTools.FloretSceneBuilder.CreateMainScene`. Without them the scene builder logs a warning and detection stays off.
-`yolo11n-320.onnx` (older, boxes only) is no longer used.
+Copy the `.onnx` files over the ones in `Assets/Models/`, keep their `.meta` files, and change `Size` in `PersonDetector` to match.
 
 ## Project layout
 

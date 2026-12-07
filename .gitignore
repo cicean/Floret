@@ -68,8 +68,3 @@ Assets/Resources/DevAgentSettings.asset.meta
 Assets/Audio/MatrixMusic.wav
 Assets/Audio/MatrixMusic.wav.meta
 
-# Segmentation and pose models for the Terminator filter (exported locally, see README "Models")
-Assets/Models/yolo11n-seg-416.onnx
-Assets/Models/yolo11n-seg-416.onnx.meta
-Assets/Models/yolo11n-pose-416.onnx
-Assets/Models/yolo11n-pose-416.onnx.meta
