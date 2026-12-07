@@ -21,6 +21,10 @@ namespace Floret
         public static bool TargetsVisible;
         /// <summary>Set by PersonDetector while an object is being scanned (white outline + analysis table): page text dims the same way.</summary>
         public static bool ObjectScanned;
+        /// <summary>Set by PersonDetector while a living-thing scan (body scan or head analysis) runs: shows the star marker.</summary>
+        public static bool Analysing;
+        /// <summary>Set while a head analysis runs: the standing text pages are hidden, as the film shows only the analysis.</summary>
+        public static bool Focused;
         const float DimmedAlpha = 0.3f;
         float dim = 1f;
         const int MaxTexts = 6;
@@ -29,7 +33,10 @@ namespace Floret
         Material lineMaterial, compassMaterial;
         Font font;
         readonly List<TextPair> texts = new List<TextPair>();
-        Transform compass, grid;
+        Transform compass, compassCross, grid, star;
+        readonly List<Transform> starRays = new List<Transform>();
+        float starNext;
+        int starFrame;
         int shownPage = -1;
         readonly string[] lastText = new string[MaxTexts];
 
@@ -44,6 +51,7 @@ namespace Floret
 
             for (var i = 0; i < MaxTexts; i++) texts.Add(MakeText("Text" + i));
             compass = BuildCompass();
+            star = BuildStar();
             grid = BuildGrid();
         }
 
@@ -58,7 +66,7 @@ namespace Floret
             model.Tick(Time.unscaledDeltaTime);
             if (model.PageIndex != shownPage) BindPage();
 
-            dim = Mathf.MoveTowards(dim, (TargetsVisible || ObjectScanned) ? DimmedAlpha : 1f, Time.unscaledDeltaTime * 3f);
+            dim = Mathf.MoveTowards(dim, Focused ? 0f : (TargetsVisible || ObjectScanned) ? DimmedAlpha : 1f, Time.unscaledDeltaTime * 3f);
             var alpha = model.Alpha * dim;
             var blocks = model.Page.Blocks;
             for (var i = 0; i < blocks.Length; i++)
@@ -76,6 +84,9 @@ namespace Floret
                 }
                 SetAlpha(pair, alpha);
             }
+
+            if (compassCross != null) compassCross.localRotation = Quaternion.Euler(0f, 0f, -Time.unscaledTime * 30f);
+            UpdateStar();
 
             var c = lineMaterial.color;
             c.a = alpha;
@@ -174,8 +185,13 @@ namespace Floret
             root.localPosition = new Vector3((0.12f - 0.5f) * 1.40f, (0.5f - 0.62f) * 0.92f, distance);
             const float r = 0.075f, t = 0.0022f;
             // 4 lines through the centre = 8 spokes. Angles measured from "up".
-            for (var i = 0; i < 4; i++) Bar(root, compassMaterial, 0f, 0f, t, r * 2f, i * 45f);
-            Bar(root, compassMaterial, 0f, 0f, 0.008f, 0.008f, 45f);
+            // The cross turns slowly (one turn per 12 s), as the compass cross does in the clip; the labels and a needle at N stay.
+            var cross = new GameObject("Cross").transform;
+            cross.SetParent(root, false);
+            compassCross = cross;
+            for (var i = 0; i < 4; i++) Bar(cross, compassMaterial, 0f, 0f, t, r * 2f, i * 45f);
+            Bar(root, compassMaterial, 0f, r + 0.010f, 0.0045f, 0.016f);
+            Bar(cross, compassMaterial, 0f, 0f, 0.008f, 0.008f, 45f);
             var names = new[] { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
             for (var i = 0; i < 8; i++)
             {
@@ -194,6 +210,40 @@ namespace Floret
                 pair.Shadow.transform.localPosition = p + new Vector3(0.0012f, -0.0012f, 0.002f);
             }
             return root;
+        }
+
+        // The star marker at the lower-left edge (the clip shows it during zoom and analysis): eight rays with end ticks whose
+        // shape changes in steps while an analysis runs.
+        Transform BuildStar()
+        {
+            var root = new GameObject("Star").transform;
+            root.SetParent(transform, false);
+            root.localPosition = new Vector3((0.07f - 0.5f) * 1.40f, (0.5f - 0.82f) * 0.92f, distance);
+            const float r = 0.034f, t = 0.0020f;
+            for (var i = 0; i < 4; i++) starRays.Add(Bar(root, compassMaterial, 0f, 0f, t, r * 2f, i * 45f));
+            for (var i = 0; i < 8; i++)
+            {
+                var a = i * 45f * Mathf.Deg2Rad;
+                Bar(root, compassMaterial, Mathf.Sin(a) * r, Mathf.Cos(a) * r, 0.0055f, t * 1.6f, -i * 45f + 90f);
+            }
+            root.gameObject.SetActive(false);
+            return root;
+        }
+
+        void UpdateStar()
+        {
+            if (star == null) return;
+            if (star.gameObject.activeSelf != Analysing) star.gameObject.SetActive(Analysing);
+            if (!Analysing || Time.unscaledTime < starNext) return;
+            starNext = Time.unscaledTime + 0.15f;
+            starFrame++;
+            star.localRotation = Quaternion.Euler(0f, 0f, (starFrame % 2) * 22.5f);
+            for (var i = 0; i < starRays.Count; i++)
+            {
+                var s = starRays[i].localScale;
+                s.y = 0.068f * (0.55f + 0.45f * ((starFrame + i * 3) % 4) / 3f);
+                starRays[i].localScale = s;
+            }
         }
 
         // Thin grid reticle (8 x 6 cells), anchored by its top-left corner.
