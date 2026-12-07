@@ -23,18 +23,41 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _ContourTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _EdgeTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _MainTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MaskTex:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _Alpha: 1
-    - _High: 0.34
-    - _Low: 0.16
+    - _Aspect: 1
+    - _Depth: 0.12
+    - _Fallback: 0.93
+    - _High: 0.26
+    - _LinePixels: 1.6
+    - _Low: 0.2
     - _Progress: 1
     - _Step: 2
+    - _Thick: 2.2
+    - _Width: 0.004
     m_Colors:
+    - _MaskParams: {r: 1.333, g: 0.125, b: 0, a: 0}
+    - _Occ0: {r: 0, g: 0, b: 0, a: 0}
+    - _Occ1: {r: 0, g: 0, b: 0, a: 0}
+    - _Occ2: {r: 0, g: 0, b: 0, a: 0}
+    - _Occ3: {r: 0, g: 0, b: 0, a: 0}
     - _Rect: {r: 0, g: 0, b: 1, a: 1}
     - _Tint: {r: 0.96, g: 1, b: 0.97999996, a: 1}
   m_BuildTextureStacks: []

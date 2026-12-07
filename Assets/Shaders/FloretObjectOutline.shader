@@ -1,27 +1,35 @@
 Shader "Floret/ObjectOutline"
 {
-    // White traced outline of the object inside a box: Sobel edges of the camera crop, solid where strong and dashed
-    // where weak, drawn on radially (_Progress) and faded (_Alpha). _Rect = crop in image viewport coordinates (y up).
+    // Scan outline of an object, as in the Terminator clip: a thin white line that follows the object's real silhouette.
+    // The silhouette comes from the segmentation mask of the detector (_MaskTex, 80x80 over the whole 320 model input, one
+    // object's soft mask in 0..1). The line is where the mask crosses 0.5, with a width of about _LinePixels screen pixels.
+    // Traced like a pen (_Progress 0..1, clockwise round the box from the top). Where the silhouette runs along a nearer
+    // object (_Occ0-3, uv rects of the quad) it is not the object's own edge, so it is drawn dashed (hidden-line style).
+    // _Rect = the object's box in image viewport coordinates (y up); _MaskParams = (1 - 2 pad, pad) of the letterbox: mask v = image y * (1 - 2 pad) + pad.
     Properties
     {
-        _MainTex ("Camera Image", 2D) = "white" {}
-        _Rect ("Crop rect", Vector) = (0, 0, 1, 1)
+        _MaskTex ("Object mask", 2D) = "black" {}
+        _Rect ("Box in the image (x, y, w, h)", Vector) = (0, 0, 1, 1)
+        _MaskParams ("Letterbox (1 - 2 pad), pad", Vector) = (0.75, 0.125, 0, 0)
         _Progress ("Draw-on 0..1", Range(0, 1)) = 1
         _Alpha ("Opacity", Range(0, 1)) = 1
-        _Low ("Weak edge threshold", Range(0, 1)) = 0.16
-        _High ("Strong edge threshold", Range(0, 1)) = 0.34
-        _Step ("Sobel step in texels", Range(1, 6)) = 2
+        _LinePixels ("Line width in screen pixels", Range(0.5, 5)) = 1.6
         _Tint ("Line colour", Color) = (0.96, 1, 0.98, 1)
+        _Occ0 ("Occluder 0 (uv rect min, max)", Vector) = (0, 0, 0, 0)
+        _Occ1 ("Occluder 1", Vector) = (0, 0, 0, 0)
+        _Occ2 ("Occluder 2", Vector) = (0, 0, 0, 0)
+        _Occ3 ("Occluder 3", Vector) = (0, 0, 0, 0)
     }
     SubShader
     {
         Tags { "RenderType" = "Transparent" "Queue" = "Transparent+2" }
-        ZWrite Off
-        Cull Off
-        Blend One OneMinusSrcAlpha
 
         Pass
         {
+            ZWrite Off
+            Cull Off
+            Blend One OneMinusSrcAlpha
+
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
@@ -30,12 +38,12 @@ Shader "Floret/ObjectOutline"
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; UNITY_VERTEX_OUTPUT_STEREO };
 
-            UNITY_DECLARE_TEX2D(_MainTex);
-            float4 _MainTex_TexelSize;
-            float4 _Rect;
-            float _Progress, _Alpha, _Low, _High, _Step;
+            sampler2D _MaskTex;
+            float4 _MaskTex_TexelSize;
+            float4 _Rect, _MaskParams;
+            float _Progress, _Alpha, _LinePixels;
             float4 _Tint;
-            float _FloretExposure;   // global, set by AutoExposure
+            float4 _Occ0, _Occ1, _Occ2, _Occ3;
 
             v2f vert(appdata v)
             {
@@ -48,40 +56,53 @@ Shader "Floret/ObjectOutline"
                 return o;
             }
 
-            float Lum(float2 uv)
+            float InRect(float2 p, float4 r) { return (p.x >= r.x && p.y >= r.y && p.x <= r.z && p.y <= r.w) ? 1.0 : 0.0; }
+
+            // Quad uv -> mask uv: the quad is the object's box in the image; the mask covers the letterboxed model input.
+            float2 MaskUV(float2 quadUV)
             {
-                float3 c = UNITY_SAMPLE_TEX2D(_MainTex, uv).rgb;
-                float g = dot(c, float3(0.299, 0.587, 0.114));
-                return sqrt(saturate(g * (_FloretExposure > 0.0 ? _FloretExposure : 1.0)));   // lift shadows a little
+                float2 view = _Rect.xy + quadUV * _Rect.zw;
+                return float2(view.x, view.y * _MaskParams.x + _MaskParams.y);
             }
+
+            float Mask(float2 quadUV) { return tex2D(_MaskTex, MaskUV(quadUV)).r; }
 
             fixed4 frag(v2f i) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
-                float2 uv = _Rect.xy + i.uv * _Rect.zw;
-                float2 d = _MainTex_TexelSize.xy * _Step;
+                float2 uv = i.uv;
+                float m = Mask(uv);
 
-                float tl = Lum(uv + float2(-d.x,  d.y)), t = Lum(uv + float2(0,  d.y)), tr = Lum(uv + float2(d.x,  d.y));
-                float l  = Lum(uv + float2(-d.x, 0)),                                    r  = Lum(uv + float2(d.x, 0));
-                float bl = Lum(uv + float2(-d.x, -d.y)), b = Lum(uv + float2(0, -d.y)), br = Lum(uv + float2(d.x, -d.y));
-                float gx = (tr + 2 * r + br) - (tl + 2 * l + bl);
-                float gy = (tl + 2 * t + tr) - (bl + 2 * b + br);
-                float e = length(float2(gx, gy)) * 0.25;
+                // Distance to the 0.5 iso-line of the mask, in screen pixels: (m - 0.5) / |gradient of m per pixel|.
+                float2 g = float2(ddx(m), ddy(m));
+                float gl = max(length(g), 1e-4);
+                float distPx = abs(m - 0.5) / gl;
+                // The mask is bilinear in 80x80 texels, so its gradient jumps between texels; smooth it over a 3x3 neighbourhood.
+                float2 e = _MaskTex_TexelSize.xy * 1.0;
+                float lo = 1.0, hi = 0.0;
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        float v = tex2D(_MaskTex, MaskUV(uv) + float2(dx, dy) * e).r;
+                        lo = min(lo, v); hi = max(hi, v);
+                    }
+                // Only near the silhouette: the neighbourhood must straddle 0.5.
+                float nearEdge = step(lo, 0.5) * step(0.5, hi);
+                float edgeLine = (1.0 - smoothstep(_LinePixels * 0.5, _LinePixels, distPx)) * nearEdge;
 
-                // Ignore the very rim of the box, where the neighbours' edges would show.
-                float2 q = abs(i.uv - 0.5) * 2.0;
-                float rim = 1.0 - smoothstep(0.88, 0.99, max(q.x, q.y));
-
-                float solid = smoothstep(_High, _High * 1.25, e);
-                float weak = smoothstep(_Low, _Low * 1.25, e);
-                float stripe = step(0.5, frac((i.uv.x + i.uv.y) * 26.0));
-                float edgeLine = max(solid, weak * stripe) * rim;
-
-                // Radial draw-on around the box centre, starting at the top.
-                float2 p = i.uv - 0.5;
-                float a = atan2(p.x, p.y);
+                // Pen: radial sweep round the box centre from the top, clockwise; the front is a little fatter.
+                float2 q = uv - 0.5;
+                float a = atan2(q.x, q.y);
                 if (a < 0.0) a += 6.2831853;
-                float reveal = step(a / 6.2831853, _Progress);
+                float u = a / 6.2831853;
+                float reveal = step(u, _Progress);
+                float pen = (1.0 - smoothstep(0.0, 0.05, _Progress - u)) * reveal * (_Progress < 1.0 ? 1.0 : 0.0);
+                edgeLine = max(edgeLine, pen * (1.0 - smoothstep(_LinePixels * 0.8, _LinePixels * 2.4, distPx)) * nearEdge);
+
+                // Where the silhouette runs along a nearer object it is the occlusion line, not the object's own edge: dashed.
+                float behind = InRect(uv, _Occ0) + InRect(uv, _Occ1) + InRect(uv, _Occ2) + InRect(uv, _Occ3);
+                float dash = step(0.5, frac((uv.x + uv.y) * 30.0));
+                edgeLine *= behind > 0.5 ? dash : 1.0;
 
                 float alpha = edgeLine * reveal * _Alpha;
                 return fixed4(_Tint.rgb * alpha, alpha);

@@ -58,6 +58,52 @@ namespace Floret
             if (rightCamera != null && !rightCamera.enabled) rightCamera.enabled = true;
         }
 
+        // ---- freeze: while a head analysis runs the picture we draw stands still ---------------------------------------
+        RenderTexture leftFrozen, rightFrozen;
+
+        /// <summary>True while the camera picture is held (see Freeze).</summary>
+        public bool Frozen { get; private set; }
+
+        /// <summary>
+        /// Holds the picture we draw (the filtered camera feed) on the last frame, as the film does while it analyses a
+        /// captured head, and lets it run again afterwards. The system's own passthrough at the edge of the view is not ours
+        /// and keeps running. Detection keeps getting live frames.
+        /// </summary>
+        public void Freeze(bool on)
+        {
+            if (on == Frozen || !built) return;
+            if (on)
+            {
+                leftFrozen = Snapshot(leftCamera, leftFrozen);
+                rightFrozen = Snapshot(rightCamera, rightFrozen);
+                if (leftFrozen == null || rightFrozen == null) return;
+                leftCamera.TargetMaterial = null;       // the camera API stops writing frames into the feed material
+                rightCamera.TargetMaterial = null;
+                leftMaterial.SetTexture("_MainTex", leftFrozen);
+                rightMaterial.SetTexture("_MainTex", rightFrozen);
+                Frozen = true;
+            }
+            else
+            {
+                leftCamera.TargetMaterial = leftMaterial;
+                rightCamera.TargetMaterial = rightMaterial;
+                Frozen = false;
+            }
+        }
+
+        static RenderTexture Snapshot(PassthroughCameraAccess cam, RenderTexture rt)
+        {
+            var tex = cam != null ? cam.GetTexture() : null;
+            if (tex == null) return null;
+            if (rt == null || rt.width != tex.width || rt.height != tex.height)
+            {
+                if (rt != null) { rt.Release(); Destroy(rt); }
+                rt = new RenderTexture(tex.width, tex.height, 0, RenderTextureFormat.ARGB32) { name = "FrozenFeed" };
+            }
+            Graphics.Blit(tex, rt);
+            return rt;
+        }
+
         static bool Playing(PassthroughCameraAccess c) => c != null && c.enabled && c.IsPlaying;
 
         /// <summary>Hide the camera-image quads (cameras keep running for detection, zoom and exposure metering).</summary>
@@ -78,7 +124,7 @@ namespace Floret
             // Show the quads only when both eyes have an image; otherwise keep the system passthrough.
             var playing = Playing(leftCamera) && Playing(rightCamera);
             if (playing && !built) Build();
-            if (playing && built)
+            if (playing && built && !Frozen)
             {
                 // Each quad stays where the head was when its frame was taken. Between frames it is fixed in
                 // the room instead of riding along with the head, so turning does not make the picture swim.

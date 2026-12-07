@@ -174,15 +174,18 @@ namespace Floret.EditorTools
             zoomMat.SetFloat("_Lift", RampLift);
             zoomMat.SetFloat("_OutGamma", RampOutGamma);
             var outlineMat = FeedMaterial("Assets/Materials/FloretObjectOutline.mat", "Floret/ObjectOutline");
+            EditorUtility.SetDirty(outlineMat);
             var letterbox = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/FloretLetterbox.mat");
             if (letterbox == null)
             {
                 letterbox = new Material(Shader.Find("Floret/Letterbox"));
                 AssetDatabase.CreateAsset(letterbox, "Assets/Materials/FloretLetterbox.mat");
             }
-            var modelAsset = AssetDatabase.LoadAssetAtPath<Unity.InferenceEngine.ModelAsset>("Assets/Models/yolo11n-320.onnx");
-            if (modelAsset == null) Debug.LogWarning("[Floret] Assets/Models/yolo11n-320.onnx not imported as a model; person detection stays off.");
-            Wire(detector, ("model", modelAsset), ("letterboxMaterial", letterbox), ("boxMaterial", targetCream), ("zoomMaterial", zoomMat), ("outlineMaterial", outlineMat),
+            var modelAsset = AssetDatabase.LoadAssetAtPath<Unity.InferenceEngine.ModelAsset>("Assets/Models/yolo11n-seg-416.onnx");
+            if (modelAsset == null) Debug.LogWarning("[Floret] Assets/Models/yolo11n-seg-416.onnx not imported as a model; person detection stays off.");
+            var poseAsset = AssetDatabase.LoadAssetAtPath<Unity.InferenceEngine.ModelAsset>("Assets/Models/yolo11n-pose-416.onnx");
+            if (poseAsset == null) Debug.LogWarning("[Floret] Assets/Models/yolo11n-pose-416.onnx not imported as a model; body grids fall back to the rule layout.");
+            Wire(detector, ("model", modelAsset), ("poseModel", poseAsset), ("letterboxMaterial", letterbox), ("boxMaterial", targetCream), ("zoomMaterial", zoomMat), ("outlineMaterial", outlineMat),
                 ("camera_", left), ("display", display), ("boxParent", eye));
             hud.detectPeople = true;
             EditorUtility.SetDirty(hud);

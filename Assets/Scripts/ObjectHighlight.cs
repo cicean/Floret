@@ -3,15 +3,15 @@ using UnityEngine;
 namespace Floret
 {
     /// <summary>
-    /// The scan presentation of one object the wearer is looking at, as in the reference clip: a thin white traced outline,
+    /// The scan presentation of the object being scanned, as in the reference clip: a thin white outline that flashes (dashed where occluded),
     /// "SCAN LEVEL n" counter, "VISUAL: MODEL n NAME" under the outline, an ANALYSIS table beside it and "ASSESS: SUITABLE".
     /// Text types in on the schedule of ObjectScan, with a click per character.
     /// </summary>
     class ObjectHighlight
     {
         readonly GameObject root;
-        readonly Transform outlineQuad;
-        readonly Material outline;
+
+        readonly ContourOutline contour;
         readonly ShadowText scanLevel, label, analysis, assess;
         string lastLabel, lastTable, lastLevel;
         int labelShown, tableShown;
@@ -23,16 +23,7 @@ namespace Floret
         {
             root = new GameObject("ObjectHighlight");
             root.transform.SetParent(parent, false);
-            outline = new Material(outlineTemplate);
-            var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            Object.Destroy(q.GetComponent<Collider>());
-            q.name = "Outline";
-            q.transform.SetParent(root.transform, false);
-            var r = q.GetComponent<MeshRenderer>();
-            r.sharedMaterial = outline;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            r.receiveShadows = false;
-            outlineQuad = q.transform;
+            contour = new ContourOutline(root.transform, outlineTemplate);
             scanLevel = new ShadowText(root.transform, "ScanLevel", 0.0042f, TextAnchor.LowerLeft);
             label = new ShadowText(root.transform, "Visual", 0.0042f, TextAnchor.UpperLeft);
             analysis = new ShadowText(root.transform, "Analysis", 0.0036f, TextAnchor.UpperLeft);
@@ -43,17 +34,17 @@ namespace Floret
 
         public void Destroy()
         {
-            if (outline != null) Object.Destroy(outline);
+            contour.Destroy();
             Object.Destroy(root);
         }
 
         /// <summary>
         /// Corners in head space on the feed plane. `view` is the box in image viewport coordinates (the camera crop for the
-        /// outline); `scanTime` runs from the start of the scan and drives draw-on and typing; `alpha` fades it in and out.
+        /// outline); `scanTime` runs from the start of the scan and drives the outline flash and typing; `occluders` are uv rects of nearer objects.
         /// </summary>
-        public void Set(Vector3 lowerLeft, Vector3 upperRight, int id, int classId, Texture texture, Rect view, float scanTime, float alpha)
+        public void Set(Vector3 lowerLeft, Vector3 upperRight, int id, int classId, Texture mask, Rect view, float pad, float scanTime, float alpha, System.Collections.Generic.IList<Vector4> occluders)
         {
-            if (texture == null || view.width <= 0f || view.height <= 0f || alpha <= 0f) { root.SetActive(false); return; }
+            if (mask == null || view.width <= 0f || view.height <= 0f || alpha <= 0f) { root.SetActive(false); return; }
             root.SetActive(true);
             if (id != boundId)
             {
@@ -67,12 +58,8 @@ namespace Floret
 
             var z = (lowerLeft.z + upperRight.z) * 0.5f;
             float x0 = lowerLeft.x, y0 = lowerLeft.y, x1 = upperRight.x, y1 = upperRight.y;
-            outlineQuad.localPosition = new Vector3((x0 + x1) / 2, (y0 + y1) / 2, z - 0.002f);
-            outlineQuad.localScale = new Vector3(x1 - x0, y1 - y0, 1f);
-            outline.SetTexture("_MainTex", texture);
-            outline.SetVector("_Rect", new Vector4(view.x, view.y, view.width, view.height));
-            outline.SetFloat("_Progress", Mathf.Clamp01(scanTime / 0.4f));
-            outline.SetFloat("_Alpha", alpha);
+            // The outline is the silhouette from the segmentation mask; the shader maps the quad onto the mask.
+            contour.Set(lowerLeft, upperRight, mask, view, pad, ObjectScan.OutlineProgress(scanTime), alpha * ObjectScan.OutlineAlpha(scanTime), occluders);
 
             // Scan level counter above the top-left corner.
             var lvl = ObjectScan.ShowCounter(scanTime) ? "SCAN LEVEL  " + ObjectScan.ScanLevel(id, scanTime) : "";
