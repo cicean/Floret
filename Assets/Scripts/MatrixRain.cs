@@ -1,7 +1,9 @@
 
 using Meta.XR;
+using Meta.XR.EnvironmentDepth;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Android;
 
 namespace Floret
 {
@@ -16,6 +18,12 @@ namespace Floret
     ///    world is in the direction of each glyph cell (bright windows and lights make bolder code);
     ///  - the same lookup draws the whole picture as code (people and objects alike): a glyph mosaic whose density and
     ///    brightness follow the scene, with 0/1 digits along edges.
+    ///
+    /// Surface look (openspec change matrix-surface-rain): while the headset's environment depth is available, the shader
+    /// lays the code on the real surfaces (normals and roughness from depth, code fixed to the room), draws depth edges and
+    /// creases as lines. Without depth
+    /// (permission, unsupported, not ready) it draws nothing and says why with a notice. People and animals get no special treatment.
+    /// Offline: depth runs on the headset. Only the Matrix filter uses any of this.
     /// Privacy: the camera image only goes to the GPU shader; nothing is stored or sent.
     /// </summary>
     public class MatrixRain : MonoBehaviour
@@ -23,7 +31,7 @@ namespace Floret
         [Tooltip("Material with shader Floret/MatrixRain; instanced so each filter keeps its own settings.")]
         [SerializeField] Material template;
         [SerializeField] float radius = 2f;
-        [SerializeField] float revealSeconds = 2f;
+        [SerializeField] float revealSeconds = 2.5f;
         [Tooltip("Size of the face ellipse relative to the estimate from the body box (tune.json: faceSize).")]
         [SerializeField, Range(0.5f, 2f)] float faceScale = 1.3f;
         [Tooltip("Size of the whole-body (or animal) lift area relative to the detected box (tune.json: bodySize).")]
@@ -43,6 +51,13 @@ namespace Floret
         readonly Vector4[] bodies = new Vector4[MaxFaces];
         readonly List<(Vector3 lowerLeft, Vector3 upperRight)> targets = new List<(Vector3, Vector3)>();
 
+        // Depth (the same on-device Meta depth the other depth filter uses; this filter turns it on while it is active).
+        static readonly int DepthTextureId = Shader.PropertyToID("_EnvironmentDepthTexture");
+        EnvironmentDepthManager depth;
+        FilterToast toast;
+        float bornAt, nextNotice;
+
+
         // tune.json keys and the shader property each one drives (see LiveTuning).
         static readonly (string key, string property)[] Tunables =
         {
@@ -52,6 +67,12 @@ namespace Floret
             ("rainDark", "_RainDark"), ("rainBright", "_RainBright"), ("columns", "_Columns"), ("speed", "_Speed"),
             ("faceGain", "_FaceGain"), ("faceDark", "_FaceDark"), ("faceHi", "_FaceHi"), ("faceGamma", "_FaceGamma"),
             ("faceMax", "_FaceMax"), ("faceLine", "_FaceLine"), ("faceRain", "_FaceRain"), ("bodyGain", "_BodyGain"),
+            // Surface look.
+            ("far", "_FarDist"), ("cellSize", "_CellSize"), ("surfaceGain", "_SurfaceGain"), ("codeCap", "_CodeCap"), ("cover", "_Cover"),
+            ("surfGamma", "_SurfGamma"), ("surfDark", "_SurfDark"), ("surfBright", "_SurfBright"), ("weakCut", "_WeakCut"),
+            ("depthParallax", "_Parallax"), ("facingShade", "_FacingShade"), ("headSpeed", "_HeadSpeed"), ("shimmerRate", "_ShimmerRate"),
+            ("lineDepth", "_LineDepth"), ("lineCrease", "_LineCrease"), ("edgeStep", "_EdgeStep"), ("thermal", "_Thermal"), ("stippleGain", "_StippleGain"), ("specks", "_Specks"),
+            ("peopleGain", "_PeopleGain"),
         };
         readonly float[] defaults = new float[Tunables.Length];
 
@@ -71,6 +92,22 @@ namespace Floret
 
             display = FindAnyObjectByType<CameraFrameDisplay>();
             detector = FindAnyObjectByType<PersonDetector>();
+            toast = FindAnyObjectByType<FilterToast>();
+            bornAt = Time.unscaledTime;
+
+            // Real geometry: the headset's environment depth (needs the scene permission, asked once). Which headsets can
+            // do this is decided in MatrixDeviceProfile, the place to plug in other hardware later.
+            mode = MatrixDeviceProfile.Resolve();
+            if (mode == MatrixSurfaceMode.DepthSurface)
+            {
+                depth = FindAnyObjectByType<EnvironmentDepthManager>(FindObjectsInactive.Include);
+                if (!Permission.HasUserAuthorizedPermission(OVRPermissionsRequester.ScenePermission))
+                    Permission.RequestUserPermission(OVRPermissionsRequester.ScenePermission);
+                if (depth != null) depth.enabled = true;
+                else Debug.LogWarning("[Floret] Matrix: no EnvironmentDepthManager in the scene; nothing can be drawn.");
+            }
+            material.SetFloat("_DepthOn", 0f);
+            material.SetFloat("_SilCount", 0f);
 
             for (var i = 0; i < Tunables.Length; i++) defaults[i] = material.GetFloat(Tunables[i].property);
             started = Time.unscaledTime;
@@ -99,9 +136,52 @@ namespace Floret
                     material.SetFloat(Tunables[i].property, LiveTuning.Get(Tunables[i].key, defaults[i]));
             }
 
+            UpdateDepth();
             UpdateScene();
             UpdateFaces();
         }
+
+        // Depth on or off for the shader, depth texture point-filtered (blending near and far would invent a surface),
+        // and a notice naming the reason while the surface look is not available (repeated until it is).
+        MatrixSurfaceMode mode;
+        float nextLog;
+        void UpdateDepth()
+        {
+            if (mode != MatrixSurfaceMode.DepthSurface)
+            {
+                material.SetFloat("_DepthOn", 0f);
+                if (Time.unscaledTime - bornAt > 2f && Time.unscaledTime >= nextNotice) { toast?.Show(MatrixDeviceProfile.UnsupportedNotice, 5f); nextNotice = Time.unscaledTime + 20f; }
+                return;
+            }
+            // The previous Matrix overlay is destroyed after this one is created when the filter is re-applied, and its
+            // OnDestroy turns depth off: switch it back on while this overlay lives.
+            if (depth != null && !depth.enabled) depth.enabled = true;
+            var ready = depth != null && depth.enabled && depth.IsDepthAvailable;
+            material.SetFloat("_DepthOn", ready ? 1f : 0f);
+            if (Time.unscaledTime >= nextLog)
+            {
+                nextLog = Time.unscaledTime + 5f;
+                Debug.Log("[Floret] matrix depth: ready=" + ready + " mgr=" + (depth != null) + " enabled=" + (depth != null && depth.enabled) + " avail=" + (depth != null && depth.IsDepthAvailable) + " tex=" + (Shader.GetGlobalTexture(DepthTextureId) != null));
+            }
+            if (ready)
+            {
+                var depthTexture = Shader.GetGlobalTexture(DepthTextureId);
+                if (depthTexture != null && depthTexture.filterMode != FilterMode.Point) depthTexture.filterMode = FilterMode.Point;
+                return;
+            }
+            if (Time.unscaledTime - bornAt > 4f && Time.unscaledTime >= nextNotice)
+            {
+                var granted = Permission.HasUserAuthorizedPermission(OVRPermissionsRequester.ScenePermission);
+                toast?.Show(!EnvironmentDepthManager.IsSupported ? "Matrix: depth is not available on this device"
+                    : !granted ? "Matrix: allow the scene (spatial data) permission"
+                    : "Matrix: waiting for depth...", 5f);
+                nextNotice = Time.unscaledTime + 20f;
+            }
+        }
+
+
+        static float Yaw01(Vector3 d) => Mathf.Atan2(d.x, d.z) * 0.15915494f + 0.5f;
+        static float TanPitch(Vector3 d) => d.y / Mathf.Max(Mathf.Sqrt(d.x * d.x + d.z * d.z), 0.0001f);
 
         // Camera image and the pose it was taken at. Directions are mapped with the capture pose (not the current
         // head pose), so the lookup stays glued to the room while the head moves between camera frames.
@@ -184,6 +264,7 @@ namespace Floret
 
         void OnDestroy()
         {
+            if (depth != null) depth.enabled = false;
             if (material != null) Destroy(material);
         }
     }
