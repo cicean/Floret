@@ -48,4 +48,7 @@ MonoBehaviour:
   radius: 2
   revealSeconds: 1.5
   boilHz: 8
-  filmOnly: 1
+  filmOnly: 0
+  painted: 1
+  paintMaterial: {fileID: 2100000, guid: 59e89afd61728e34a945a5c271c4e7e7, type: 2}
+  paintWidth: 448

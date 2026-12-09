@@ -19,8 +19,14 @@ namespace Floret
         [SerializeField] float revealSeconds = 1.5f;
         [Tooltip("Boil: how many times a second outlines, texture and grain are re-drawn (tune.json: boilHz).")]
         [SerializeField] float boilHz = 8f;
-        [Tooltip("Only the old-film layer (grain, scratches, dust, vignette) over the whole view; colour bands and ink come from the system passthrough (colour LUT + edge rendering), so there is no camera picture and no frame.")]
-        [SerializeField] bool filmOnly = true;
+        [Tooltip("Only the old-film layer over the whole view; colour and ink then come from the system passthrough (colour LUT and edge rendering).")]
+        [SerializeField] bool filmOnly = false;
+        [Tooltip("Painted-frame mode: the camera picture goes through the Kuwahara painting and pen-line pass chain once per camera frame, and the overlay draws that result opaque over the whole view with a film-cel vignette. Off = film-only overlay.")]
+        [SerializeField] bool painted = true;
+        [Tooltip("Material with shader Hidden/Floret/PaintedFrame (the pass chain).")]
+        [SerializeField] Material paintMaterial;
+        [Tooltip("Width in texels of the painting render textures; the height follows the camera's aspect.")]
+        [SerializeField, Range(160, 640)] int paintWidth = 448;
 
         Material material;
         float started = -1f;          // set when the camera picture is first usable; until then nothing is drawn
@@ -38,6 +44,65 @@ namespace Floret
             ("scratch", "_Scratch"), ("scan", "_Scan"), ("dust", "_Dust"), ("flicker", "_Flicker"), ("vignette", "_Vignette"),
         };
         readonly float[] defaults = new float[Tunables.Length];
+
+        // tune.json keys and the property of the painting material each one drives.
+        static readonly (string key, string property, float value)[] PaintTunables =
+        {
+            ("paintRadius", "_Radius", 3f), ("paintQ", "_Q", 8f), ("inkWidth", "_InkWidth", 1.2f), ("inkGain", "_InkGain", 6f),
+            ("inkLo", "_InkLo", 0.08f), ("inkHi", "_InkHi", 0.22f), ("paintGain", "_Gain", 1.6f), ("paintToneGamma", "_ToneGamma", 0.8f),
+            ("paintSoft", "_SoftStart", 0.5f), ("paintHue", "_Hue", 0.9f),
+        };
+
+        RenderTexture rtBase, rtTensorA, rtTensorB, rtPaint, rtOut;
+        int paintHeight;
+        bool paintedOnce;
+
+        // Allocates the painting render textures for this camera aspect: linear (they hold display values), clamped.
+        void EnsurePaintTargets(Texture camTexture)
+        {
+            var aspect = camTexture.width > 0 && camTexture.height > 0 ? camTexture.height / (float)camTexture.width : 0.75f;
+            var h = Mathf.Max(64, Mathf.RoundToInt(paintWidth * aspect));
+            if (rtOut != null && paintHeight == h) return;
+
+            ReleasePaintTargets();
+            paintHeight = h;
+            RenderTexture Make(RenderTextureFormat format, string name)
+            {
+                var rt = new RenderTexture(paintWidth, h, 0, format, RenderTextureReadWrite.Linear)
+                    { name = name, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                rt.Create();
+                return rt;
+            }
+            rtBase = Make(RenderTextureFormat.ARGB32, "PaintBase");
+            rtTensorA = Make(RenderTextureFormat.ARGBHalf, "PaintTensorA");
+            rtTensorB = Make(RenderTextureFormat.ARGBHalf, "PaintTensorB");
+            rtPaint = Make(RenderTextureFormat.ARGB32, "PaintKuwahara");
+            rtOut = Make(RenderTextureFormat.ARGB32, "PaintOut");
+            paintMaterial.SetVector("_Texel", new Vector4(1f / paintWidth, 1f / h, paintWidth, h));
+            material.SetTexture("_PaintTex", rtOut);
+        }
+
+        void ReleasePaintTargets()
+        {
+            foreach (var rt in new[] { rtBase, rtTensorA, rtTensorB, rtPaint, rtOut })
+                if (rt != null) { rt.Release(); Destroy(rt); }
+            rtBase = rtTensorA = rtTensorB = rtPaint = rtOut = null;
+        }
+
+        // The painted-frame pass chain: base downsample, structure tensor, blur, anisotropic Kuwahara, pen lines and palette.
+        // Run once per new camera frame (about 30 Hz), not per display frame.
+        void RunPaintChain(Texture camTexture)
+        {
+            EnsurePaintTargets(camTexture);
+            Graphics.Blit(camTexture, rtBase, paintMaterial, 0);
+            Graphics.Blit(rtBase, rtTensorA, paintMaterial, 1);
+            Graphics.Blit(rtTensorA, rtTensorB, paintMaterial, 2);
+            Graphics.Blit(rtTensorB, rtTensorA, paintMaterial, 3);
+            paintMaterial.SetTexture("_TensorTex", rtTensorA);
+            Graphics.Blit(rtBase, rtPaint, paintMaterial, 4);
+            Graphics.Blit(rtPaint, rtOut, paintMaterial, 5);
+            paintedOnce = true;
+        }
 
         void Awake()
         {
@@ -57,6 +122,13 @@ namespace Floret
             for (var i = 0; i < Tunables.Length; i++) defaults[i] = material.GetFloat(Tunables[i].property);
             material.SetFloat("_Reveal", 0f);
             material.SetFloat("_FilmOnly", filmOnly ? 1f : 0f);
+            material.SetFloat("_PaintOn", 0f);
+            if (painted && paintMaterial != null)
+            {
+                paintMaterial = new Material(paintMaterial) { name = paintMaterial.name + " (instance)" };
+                foreach (var p in PaintTunables) paintMaterial.SetFloat(p.property, p.value);
+            }
+            else painted = false;
             if (filmOnly) started = Time.unscaledTime;
             material.SetFloat("_SceneOn", 0f);
         }
@@ -77,7 +149,11 @@ namespace Floret
                     material.SetFloat(Tunables[i].property, LiveTuning.Get(Tunables[i].key, defaults[i]));
             }
 
+            if (painted)
+                foreach (var p in PaintTunables) paintMaterial.SetFloat(p.property, LiveTuning.Get(p.key, p.value));
+
             if (!filmOnly) UpdateScene();
+            material.SetFloat("_PaintOn", painted && paintedOnce ? 1f : 0f);
 
             material.SetFloat("_BoilStep", BoilClock.Seed(Time.unscaledTime, LiveTuning.Get("boilHz", boilHz)));
 
@@ -108,6 +184,7 @@ namespace Floret
             if (!haveIntrinsics) haveIntrinsics = SetIntrinsics(cam);
 
             material.SetTexture("_SceneTex", texture);
+            if (painted && (cam.IsUpdatedThisFrame || !paintedOnce)) RunPaintChain(texture);
             material.SetMatrix("_CamRot", camRotation);
             material.SetFloat("_SceneOn", haveRotation && haveIntrinsics ? 1f : 0f);
         }
@@ -134,6 +211,8 @@ namespace Floret
 
         void OnDestroy()
         {
+            ReleasePaintTargets();
+            if (paintMaterial != null && painted) Destroy(paintMaterial);
             if (material != null) Destroy(material);
         }
     }

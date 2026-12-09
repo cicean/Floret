@@ -23,7 +23,7 @@ MonoBehaviour:
   rampContrast: 0
   rampBrightness: 0
   rampLift: 0.8
-  edgeRendering: 1
+  edgeRendering: 0
   edgeColor: {r: 0.03, g: 0.02, b: 0.02, a: 1}
   fixedGain: 1.6
   systemPassthroughOnly: 1

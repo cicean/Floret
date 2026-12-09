@@ -375,10 +375,12 @@ namespace Floret.EditorTools
             // Tuned on a Quest 3 in a dim room (2026-12-03); same numbers as the shader defaults.
             mat.SetFloat("_Bands", 5f); mat.SetFloat("_Gain", 1.6f); mat.SetFloat("_BandSoft", 0.25f); mat.SetFloat("_Wobble", 0.6f); mat.SetFloat("_Flicker", 0f); mat.SetFloat("_Sat", 0.6f);
             mat.SetFloat("_LineLo", 0.18f); mat.SetFloat("_LineHi", 0.36f); mat.SetFloat("_Gap", 0.2f); mat.SetFloat("_LineWidth", 2.2f); mat.SetFloat("_ChromaEdge", 1.5f);
-            mat.SetFloat("_Paper", 0.4f); mat.SetFloat("_Scan", 0.12f); mat.SetFloat("_Grain", 0.04f); mat.SetFloat("_Scratch", 0.5f); mat.SetFloat("_Dust", 0.3f); mat.SetFloat("_Vignette", 0.25f); mat.SetFloat("_FilmOnly", 1f); mat.SetFloat("_ToneGamma", 0.8f); mat.SetFloat("_ToneFloor", 0.12f);
+            mat.SetFloat("_Paper", 0.4f); mat.SetFloat("_Scan", 0.12f); mat.SetFloat("_Grain", 0.04f); mat.SetFloat("_Scratch", 0.5f); mat.SetFloat("_Dust", 0.3f); mat.SetFloat("_Vignette", 0.25f); mat.SetFloat("_FilmOnly", 0f); mat.SetFloat("_ToneGamma", 0.8f); mat.SetFloat("_ToneFloor", 0.12f);
             EditorUtility.SetDirty(mat);
             var root = new GameObject("CupheadOverlay");
-            Wire(root.AddComponent<Floret.CupheadToon>(), ("template", mat));
+            // The painted-frame pass chain (Kuwahara painting and pen lines on the camera picture); see openspec change cuphead-painted-frame.
+            var paintMat = FeedMaterial("Assets/Materials/FloretPaintedFrame.mat", "Hidden/Floret/PaintedFrame");
+            Wire(root.AddComponent<Floret.CupheadToon>(), ("template", mat), ("paintMaterial", paintMat));
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
             Object.DestroyImmediate(root);
             return prefab;
@@ -401,7 +403,7 @@ namespace Floret.EditorTools
             filter.systemPassthroughOnly = true;
             filter.autoExposure = false;
             filter.fixedGain = 1.6f;
-            filter.edgeRendering = true;
+            filter.edgeRendering = false;   // the opaque painted overlay draws its own pen lines
             filter.edgeColor = new Color(0.03f, 0.02f, 0.02f, 1f);
             filter.exposureTarget = 0.55f;
             filter.exposureLogAverage = false;

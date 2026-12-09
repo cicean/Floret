@@ -34,6 +34,13 @@ Shader "Floret/CupheadToon"
         _Vignette ("Dark corners", Range(0, 1.5)) = 0.25
         _InkColor ("Ink colour", Color) = (0.06, 0.04, 0.05, 1)
         _FilmOnly ("1 = only the old-film layer (colour and ink come from the passthrough)", Float) = 1
+        _PaintOn ("1 = painted-frame mode: opaque painted picture over the whole view", Float) = 0
+        _PaintTex ("Painted picture (set by CupheadToon)", 2D) = "black" {}
+        _VigWidth ("Film-cel vignette width (fraction of the camera picture's inner zone)", Range(0.02, 0.8)) = 0.35
+        _VigColor ("Colour of the dark film edge", Color) = (0.11, 0.06, 0.07, 1)
+        _VigWash ("Share of the local colour kept in the dark film edge", Range(0, 1)) = 0.3
+        _WashSpread ("Wash: how far the colour taps beyond the picture spread (picture fraction)", Range(0, 0.3)) = 0.1
+        _InkFade ("Ink fades towards the picture border over this inner zone", Range(0.05, 1)) = 0.6
         _BoilStep ("Boil step (set by CupheadToon)", Float) = 0
         _Reveal ("Entering effect 0..1", Range(0, 1)) = 1
         _SceneTex ("Camera image (set by CupheadToon)", 2D) = "black" {}
@@ -70,7 +77,10 @@ Shader "Floret/CupheadToon"
             float _Bands, _BandSoft, _Sat, _Gain, _Gamma, _ToneGamma, _ToneFloor;
             float _LineGain, _LineLo, _LineHi, _LineWidth, _ChromaEdge, _Wobble, _Gap;
             float _Paper, _Scan, _Grain, _Scratch, _Dust, _Flicker, _Vignette;
-            float _BoilStep, _Reveal, _FilmOnly;
+            float _BoilStep, _Reveal, _FilmOnly, _PaintOn, _VigWidth, _VigWash, _WashSpread, _InkFade;
+            fixed4 _VigColor;
+            sampler2D _PaintTex;
+            float4 _PaintTex_TexelSize;
             fixed4 _InkColor;
 
             // Camera image and where it sits in the room (set per frame by CupheadToon).
@@ -227,6 +237,46 @@ Shader "Floret/CupheadToon"
                 if (_SceneOn < 0.5) return fixed4(0, 0, 0, 0);
                 float wCol = smoothstep(0.0, 1.0, saturate(sp.z * 4.0));   // colour: full beyond the outer 10% of the picture
                 float wInk = smoothstep(0.0, 1.0, sp.z);                   // ink and paper: fade across 40% of the picture
+                // Painted-frame mode (the Cuphead filter's painted picture): opaque over the whole view. Inside the camera
+                // picture the colour and ink come from the pass chain of CupheadToon (Kuwahara painting, DoG pen lines, palette);
+                // beyond it a soft wash of the border colours darkens into a film-cel vignette tied to where the picture ends,
+                // so the corners fall into dark rounded film edges and no seam separates two different looks.
+                if (_PaintOn > 0.5)
+                {
+                    float2 suvP = i.pos.xy / _ScreenParams.xy;
+                    float2 roomP = float2(yaw01 * 6.2831853, tanPitch);
+                    float bsP = _BoilStep;
+
+                    float3 cIn = tex2Dlod(_PaintTex, float4(sp.xy, 0, 0)).rgb;
+                    float sp2 = _WashSpread;
+                    float3 wash = (cIn
+                        + tex2Dlod(_PaintTex, float4(sp.xy + float2(sp2, sp2), 0, 0)).rgb
+                        + tex2Dlod(_PaintTex, float4(sp.xy + float2(-sp2, sp2), 0, 0)).rgb
+                        + tex2Dlod(_PaintTex, float4(sp.xy + float2(sp2, -sp2), 0, 0)).rgb
+                        + tex2Dlod(_PaintTex, float4(sp.xy + float2(-sp2, -sp2), 0, 0)).rgb) * 0.2;
+                    float3 colP = lerp(wash, cIn, smoothstep(0.0, 0.12, sp.z));
+
+                    // Pen lines: sampled with a small stepped wobble (re-rolled with the boil), fading towards the border.
+                    float2 wobP = (float2(VNoise(roomP * 90.0 + bsP * 3.7), VNoise(roomP * 90.0 + 41.0 + bsP * 5.3)) - 0.5) * 2.0;
+                    float2 uvInk = sp.xy + wobP * _PaintTex_TexelSize.xy * _Wobble;
+                    float inkP = tex2Dlod(_PaintTex, float4(uvInk, 0, 0)).a * smoothstep(0.05, _InkFade, sp.z);
+                    colP = lerp(colP, _InkColor.rgb, saturate(inkP * _LineGain));
+
+                    // Film-cel vignette: dark vintage edge where the camera picture ends.
+                    float vigP = smoothstep(0.0, _VigWidth, sp.z);
+                    float3 edgeCol = lerp(_VigColor.rgb, wash * 0.4, _VigWash);
+                    colP = lerp(edgeCol, colP, vigP);
+
+                    colP = ToDisplayLinear(pow(saturate(colP), _Gamma));
+
+                    float rP = length(suvP - 0.5) * 1.4 + (VNoise(roomP * 30.0) - 0.5) * 0.25;
+                    float revealP = 1.0 - smoothstep(_Reveal * 1.6 - 0.15, _Reveal * 1.6, rP);
+                    float3 fpP;
+                    float faP;
+                    Film(i.pos.xy, suvP, roomP, bsP, revealP, fpP, faP);
+                    return fixed4(fpP + (1.0 - faP) * (colP * revealP), faP + (1.0 - faP) * revealP);
+                }
+
 
                 float bs = _BoilStep;
                 float2 room = float2(yaw01 * 6.2831853, tanPitch);      // room-fixed plane for texture (about 1 unit per radian)
