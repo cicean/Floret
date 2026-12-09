@@ -114,3 +114,7 @@ Source: the user's recording `Recording 2026-12-07 143101.mp4` (1306x692, 30 fps
 - **Environment lines:** only the thin picture-edge contour lines; the thick depth-edge lines are off (`lineDepth`, `lineCrease` 0).
 - **People and animals:** no recognition, no mask, no figure (see the requirement). Close up, any surface gets finer code (1 cm cells at arm's length, normal size beyond 2.6 m) and the camera picture shades the code slightly.
 - **Not done:** a finer tone-dot layer to give faces volume (the existing dots can be strengthened with `stippleGain`, but it affects the whole picture); the triplanar wrap, azimuth hysteresis and wall-to-floor blending; the performance goal (about 55 to 61 fps measured, target 66 or more).
+
+## Status: reverted on 2026-12-09
+
+On the device the world-fixed surface grids made the code run diagonally towards the vanishing point on ceilings, floors and side walls, and change direction at corners. The user asked for the previous Matrix look back: columns vertical and rows horizontal on screen (a cylinder around the head). The Matrix scripts, shader, material and overlay prefab are restored to the state before this change; the spec and tasks stay as the record of what was tried. A surface look with screen-straight grids could be tried again as a separate change.

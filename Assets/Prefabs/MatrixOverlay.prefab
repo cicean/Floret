@@ -46,6 +46,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Floret.MatrixRain
   template: {fileID: 2100000, guid: d186ece53f9727743984a7342592bf59, type: 2}
   radius: 2
-  revealSeconds: 2.5
+  revealSeconds: 2
   faceScale: 1.3
   bodyScale: 1.1
