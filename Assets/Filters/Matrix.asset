@@ -35,5 +35,5 @@ MonoBehaviour:
   overlayPrefab: {fileID: 6910606933052421856, guid: e69baa0d69a69504fa4ce07e030199e9, type: 3}
   soundProfile: 2
   entryClip: {fileID: 0}
-  ambientClip: {fileID: 0}
-  ambientIsMusic: 0
+  ambientClip: {fileID: 8300000, guid: 1d9edcf82e68cf84aa163cc06a28b199, type: 3}
+  ambientIsMusic: 1
