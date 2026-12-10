@@ -18,7 +18,7 @@
 ## 3. Own small model
 
 - [ ] 3.1 Owner chooses the style picture(s) from public-domain 1928 to 1930 animation frames and confirms the legal side
-- [ ] 3.2 Training script (fast neural style, small width, fixed small input, RGB 0..255 in and out) and a PC with a GPU
+- [x] 3.2 Training script `tools/style-train/train.py` (fast neural style, small width, fixed square input, RGB 0..255 in and out) and README; run it on the PC with a 12 GB GPU
 - [ ] 3.3 Export to ONNX, load in the project, check operators with the Inference Engine 2.6
 - [ ] 3.4 Swap the model (same contract), measure again, record source and licence in design.md
 
