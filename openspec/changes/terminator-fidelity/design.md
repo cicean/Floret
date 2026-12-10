@@ -53,3 +53,22 @@ While any target scan shows, the standing pages (`CRITERIA`, `ANALYSIS`, number 
 ## Verification
 
 Each step ends with a phone cast (`adb -s <phone> shell screenrecord`, 60 s) turned into frame sheets and put next to the film frames; the table in `gap-analysis.md` is re-scored. Edit-mode tests cover the tracer (noise, closed shape, resampling, temporal blend), the snap (offset limit, smoothness), the dash rule, the search-mode timeline, and the latency benchmark's statistics.
+
+## Round 2 decisions (2026-12-10)
+
+**1b. No shaking.** A still target's contour changes by at most 0.3 % of the box size between two frames. Beyond the blend of design 1 (weight 0.5 per detection), the line is smoothed between detections with a critically damped spring on every contour point (response time 0.15 s), and a detection only replaces the shape when it differs by more than 1 % of the box size (a dead zone), so the noise of a still object never reaches the screen. A target that moves has its whole contour carried along with its box (room-locked), so only the shape change has to be filtered.
+
+**6. Face analysis as a story ("the headset is the AI's vision").**
+After the head capture (design 3) the sequence continues, following film 25–27.5 s and 40–47 s together. About 11 s in all:
+1. `MOTION SELECT` and the capture (as now), the picture appears as 16 px blocks.
+2. **Image enhancement**, 0.6 s: the blocks resolve into the sharp capture while a column `HUE1 SATU BALN CONT SHRP BLUR` with changing numbers and `IMAGE ENHANCE MODE nnn-nnnn / SEQUENCERS 20` runs at the right.
+3. **Face analysis**, as now: `ANALYSIS`, the landmark mesh built from the chin, `MAGNIFICATION`, `PROCESSING`, `RESOLUTION`.
+4. **Read-outs** beside the mesh, typed: `SPEECH: DETECTED` or `NO SPEECH`, `EXPRESSION: NEUTRAL / SMILE / SURPRISED / SPEAKING`, `GAZE: DIRECT / AWAY`, `MOTION: STILL / MOVING`. They come from the real mouth opening and eye line of the face landmarks over the few frames before the capture when the landmark model is in use (mouth open ratio over 0.08 and changing means speech), otherwise they are picked by a seeded random.
+5. **Database query**: `QUERYING DATABASE` with a progress bar of dots (film 43.6 s dotted line), 1.2 s, then the picture goes black behind the mesh as now.
+6. **Match**: the profile typed row by row at the right, in the film's form: `MATCH CRITERIA`, `NETFILE 342-589`, `MISSION PROFILE`, a name, then `HGHT WGHT HAIR EYES GEND DIST FACI BILD POST` with numbers, `PERCENTAGE MATCH: 99.45036 PROBABLE`, and at the bottom `IDENT POSITIVE ■`; the name and profile come from a fixed list of made-up entries chosen by the track id (question 6).
+7. `TARGET ACQUIRED` over the picture, hold 1 s, then everything clears and the view returns, as now.
+The whole sequence stays locked and frozen (no other target is scanned, the drawn feed stands still), as in the earlier requirement. Typing clicks throughout.
+
+**7. Colour palette from the film.**
+Picture (the filter's red ramp, `RedRamp` and the feed shader): move the mid-tone mean from about (114, 14, 37) to about (130, 37, 35): green up to equal blue, hue from -10 degrees to between 0 and +8, saturation capped at 0.85; blacks stay black, highlights go to the film's pink-white (about 248 212 208). Text and tables: pale cyan-grey (168, 198, 193) = `#A8C6C1`, and the profile pages (184, 210, 228). Lines, frames, outlines and thin grids: warm white (240, 232, 228). Mesh and grids on black: light cyan (160, 185, 191). The red of the picture is applied once for the whole feed (also the zoomed crop and the frozen capture) so they match.
+Acceptance, measured the same way as the table in `gap-analysis.md` on a new cast: picture mid-tone mean within 12 of the film's on each channel; hue between -2 and +10 degrees; text mean within 15 on each channel.

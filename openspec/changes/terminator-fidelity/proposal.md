@@ -9,7 +9,7 @@
 3. **The magnified head is not analysed.** The mesh is one fixed ring scaled into the rectangle; in the film it is built over the captured face and follows its shape.
 4. **The searching grid and cross are missing.** In the film (59.4–60.2 s) a grid grows on the screen, a bright horizontal and a bright vertical line jump around inside it, and a grey reticle disc hops over the picture, with `TARGET NOT ACQUIRED` and `SEARCH MODE ■`. The app has only a static grid.
 
-## What Changes
+## What Changes (round 2 additions marked)
 
 - **Contours**: trace the mask into a smooth closed line (upsample and blur the mask, marching squares, smoothing, resampling), average it over detections, snap it to the strongest image edge within a small band, and draw it as a thin line that the pen follows along its length. Dashes only where the line is inside a *nearer target's real silhouette*, not where boxes overlap.
 - **Latency**: measure first, then cut: pose only once per scan and on the person's crop, objects at a lower rate than people, a controlled benchmark for the per-frame layer budget. Target: person detection about 250 ms, frame rate at least 66.
@@ -36,3 +36,15 @@
 3. **Search mode**: show it whenever nothing has been scanned for 1 s (also when the model knows nothing in view, like the cardboard box), or only when nothing at all is detected?
 4. **Latency target**: person detection about 250 ms and the pose model only once per scan, at the cost of the body grids not following arms that move quickly. Acceptable?
 5. **Standing pages**: hide them during any scan (recommended), or keep them dimmed as now?
+
+## Round 2 (2026-12-10): framing and answers from the review
+
+The user's framing is now part of the design: **the headset is the AI's vision, and every analysis has a purpose.** A face seen close up is looked at to see whether the person is speaking, their expression and movement, and to look them up in a database (made up, but it must feel real). Three more things follow:
+
+- **Face analysis becomes a story, not only a mesh** (design 6): captured face, image enhancement (blocks resolving into a sharp picture), mesh, speech and expression read-outs, database query, `MATCH CRITERIA` profile, `IDENT POSITIVE`, `TARGET ACQUIRED`. The identification pages that were out of scope are in scope.
+- **Outlines must not shake and must fit the person** (design 1 and a measured jitter limit).
+- **Colours follow the film** (design 7): the picture is the wrong red (crimson, blue-heavy) and the text is too bright and too white; the film's values were measured (`gap-analysis.md`, section 6).
+
+Questions 1 to 5 above still stand; question 3 about search mode and question 1 about the face model are not answered yet. New question: 
+
+6. **The "database" persons**: a fixed list of made-up names and profiles (for example 12 entries) chosen by a hash of the track id, or generated at random each time? (Recommended: a fixed list, so the same person gets the same profile.)

@@ -41,3 +41,26 @@ The app has a static grid at the top right, no growth, no scanning lines, no ret
 - Text overlaps: the `ANALYSIS:` table sits on top of the standing `CRITERIA` page (10 s, 15 s, 20 s).
 - Nothing is scanned when the camera looks at things the model does not know (a cardboard box for 35 s): the filter looks idle. The film's search mode (section 4) is exactly what it shows when nothing is acquired.
 - The magnified head and the person's outline are good enough in layout; the remaining gaps are shape quality and timing, not structure.
+
+## 6. Colour (measured 2026-12-10, review round 2)
+
+Method: frames of the film and of the phone cast were decoded in the browser; pixels were bucketed into the picture's mid-tones (brightness above black, not white), near-white (lines, frames), and pale cyan (text, mesh), and each bucket's mean colour taken.
+
+| | Film (7 moments) | App (5 moments of the cast) | Gap |
+|---|---|---|---|
+| Picture mid-tones, mean R G B | about 130 37 35 | about 114 14 37 | green is a third of blue in the app, equal in the film |
+| Hue of the mid-tones | 0 to +8 degrees (pure red, slightly warm) | **-10 to -16 degrees (crimson / magenta)** | 10 to 24 degrees off |
+| Saturation | 0.68 to 0.83 | 0.82 to 0.90 | too strong |
+| Main text and tables | **pale cyan-grey, about 168 198 193** (also 184 210 228 on the profile pages) | white-mint (0.86 1 0.94 = about 219 255 240) | much brighter and whiter than the film |
+| Outlines, frames, grids | **warm white, about 240 232 228** | white 245 240 239 | close |
+| Mesh and thin grids on black | light cyan, about 160 185 191 | light cyan, 143 181 184 | close |
+
+So the picture is the wrong red (too much blue, too little green) and the text is too bright and too white.
+
+## 7. Jitter of the outline
+
+In the cast the outline of a person who stands still changes shape from detection to detection (3 per second), so the line shimmers; when the person walks it also lags. The cause is that each detection's mask is traced on its own, with nothing carried over (decision 1, step 4 of the design addresses it). Acceptance is measured: for a still target the contour must not move by more than 0.3 % of the box size between two consecutive frames of the cast.
+
+## 8. What the analysis is for (user's framing, 2026-12-10)
+
+"Think of yourself as an AI and the headset as your vision": a close look at a face is for seeing whether the person is speaking, their expression and movements, and for looking them up in a database to check who they are (made up, but it has to feel like that). The app's head analysis stops at a mesh; the film continues with image enhancement and a database match (25–27.5 s: `IMAGE ENHANCE`, `MATCH CRITERIA`, `PERCENTAGE MATCH`, `IDENT POSITIVE`, `TARGET ACQUIRED`). That part was out of scope before; it is in scope now.

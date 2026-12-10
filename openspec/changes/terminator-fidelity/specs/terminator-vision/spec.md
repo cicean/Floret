@@ -74,3 +74,44 @@ While any target scan shows, the standing pages SHALL fade out within 0.3 s and 
 #### Scenario: Fade
 - **WHEN** a body scan, an object scan or a head analysis starts
 - **THEN** the standing `CRITERIA`, `ANALYSIS` and number-column pages are hidden, so the scan's own tables are not overprinted
+
+### Requirement: Outline does not shake
+A target that does not move SHALL have an outline that does not move by more than 0.3 % of its box size between two consecutive frames; a moving target's outline SHALL move with it (locked in the room) and only its change of shape is filtered.
+
+#### Scenario: Still target
+- **WHEN** a target stands still for 5 s
+- **THEN** no point of its outline moves by more than 0.3 % of the box size from one frame to the next
+
+#### Scenario: Noise does not reach the screen
+- **WHEN** a new detection of a still target differs from the shown shape by less than 1 % of the box size
+- **THEN** the shown outline does not change
+
+### Requirement: The face analysis answers a question
+After a head capture the HUD SHALL carry on from the mesh to a read-out of what the face is doing and a database match, in the order: image enhancement (blocks resolve into the sharp capture, with `HUE1 SATU BALN CONT SHRP BLUR` numbers running), mesh analysis, read-outs (`SPEECH`, `EXPRESSION`, `GAZE`, `MOTION`), `QUERYING DATABASE` with a progress of dots, a typed `MATCH CRITERIA` profile with `PERCENTAGE MATCH` and `IDENT POSITIVE`, and `TARGET ACQUIRED`. The name and profile come from a fixed list of made-up entries chosen by the target's id, so the same person gets the same profile.
+
+#### Scenario: Enhancement
+- **WHEN** the head is captured
+- **THEN** the picture first shows as blocks and becomes sharp within 0.6 s while the enhancement numbers run
+
+#### Scenario: Read-outs
+- **WHEN** the mesh is complete
+- **THEN** `SPEECH`, `EXPRESSION`, `GAZE` and `MOTION` are typed beside it; with the landmark model they follow the real mouth opening and eye line
+
+#### Scenario: Database match
+- **WHEN** the query ends
+- **THEN** the profile is typed row by row with `PERCENTAGE MATCH`, `IDENT POSITIVE` and a blinking square appear, and `TARGET ACQUIRED` stays over the picture for 1 s before the view returns
+
+#### Scenario: Same person, same profile
+- **WHEN** the same tracked person is analysed twice
+- **THEN** the same name and profile are shown
+
+### Requirement: Colours follow the film
+The filter's picture SHALL be the film's red and the HUD SHALL use the film's colours: picture mid-tones with a mean colour within 12 of (130, 37, 35) on each channel and a hue between -2 and +10 degrees; main text pale cyan-grey within 15 of (168, 198, 193); outlines, frames and thin grids warm white within 15 of (240, 232, 228); mesh and grids on black light cyan within 15 of (160, 185, 191).
+
+#### Scenario: Picture
+- **WHEN** a phone cast of the filter is measured by pixel bucketing
+- **THEN** the mid-tone mean and hue are within the limits above
+
+#### Scenario: Text
+- **WHEN** the pale text pixels of the cast are measured
+- **THEN** their mean is within the limit of the film's text colour

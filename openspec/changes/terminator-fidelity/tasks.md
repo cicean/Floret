@@ -4,7 +4,7 @@ Nothing here is started. Section 0 waits for the review.
 
 ## 0. Review
 
-- [ ] 0.1 Review `gap-analysis.md`, `proposal.md`, `design.md`, `specs/…/spec.md`; answer the five questions in the proposal
+- [ ] 0.1 (round 2 added: sections 6 to 8 of the gap analysis, design 1b, 6 and 7, question 6) Review `gap-analysis.md`, `proposal.md`, `design.md`, `specs/…/spec.md`; answer the five questions in the proposal
 - [ ] 0.2 If question 1 is yes: confirm the download of the MediaPipe face-landmark model and the `tf2onnx` install
 
 ## 1. Contour (design 1)
@@ -46,3 +46,12 @@ Nothing here is started. Section 0 waits for the review.
 
 - [ ] 6.1 Re-score the gap table in `gap-analysis.md` from a new 60 s phone cast
 - [ ] 6.2 Edit-mode tests, build, install; update the CHANGELOG
+
+## 7. Round 2 (2026-12-10)
+
+- [ ] 7.1 Colour: new red ramp for the feed, the zoom crop and the frozen capture; text, line and mesh colours from the palette; measure on a new cast against the numbers in `design.md` decision 7
+- [ ] 7.2 Outline stability: spring smoothing and dead zone; test: a still synthetic target with noisy masks moves by less than 0.3 % of the box size per frame
+- [ ] 7.3 Image enhancement stage (blocks resolve, `HUE1 … BLUR` numbers)
+- [ ] 7.4 Read-outs: speech, expression, gaze, motion (landmark-driven, seeded fallback); tests for the mouth-open rule
+- [ ] 7.5 Database stage: list of made-up profiles (12), chosen by track id; `QUERYING DATABASE` dots; `MATCH CRITERIA` typing; `IDENT POSITIVE`, `PERCENTAGE MATCH`; `TARGET ACQUIRED`; tests (same id, same profile)
+- [ ] 7.6 Phone-cast check against film frames 24.9–27.5 s and 40–47.3 s
