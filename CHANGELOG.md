@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Floret are recorded here. The format follows
+All notable changes to HyperDream (code name Floret) are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
@@ -28,6 +28,7 @@ All notable changes to Floret are recorded here. The format follows
 
 ### Changed
 
+- The app id (package name) is now `com.chokedbroccoli.hyperdream`; it was `com.chokedbroccoli.floret`. Android treats it as a new app: the old build stays installed until removed (`adb uninstall com.chokedbroccoli.floret`) and the camera and scene permissions are asked for again. Code names (`Floret.*` namespaces, `Floret*` classes, shaders and files) are unchanged.
 - The camera picture fades into the system passthrough at its border, so there is no visible window edge.
 - Each camera frame stays fixed in the room at the head pose it was taken at, so the picture does not swim when turning.
 - The person model runs a few layers per frame instead of all at once, keeping the frame rate at 68 to 72 fps

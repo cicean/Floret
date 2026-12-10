@@ -1,4 +1,4 @@
-# Floret
+# HyperDream (code name Floret)
 
 A Meta Quest 3 app that shows your real surroundings through the headset cameras with a live filter on top, a bit like a
 phone camera filter but for the whole room. Made by Choked Broccoli Studio.
@@ -57,7 +57,7 @@ The same numbers are written to the device log every few seconds (`[Floret] perf
 
    ```bash
    adb install -r Builds/Floret.apk
-   adb shell monkey -p com.chokedbroccoli.floret -c android.intent.category.LAUNCHER 1
+   adb shell monkey -p com.chokedbroccoli.hyperdream -c android.intent.category.LAUNCHER 1
    adb logcat -s Unity:I | grep "\[Floret\]"
    ```
 

@@ -1,6 +1,6 @@
 # Floret test notes
 
-Device: Meta Quest 3 (Horizon OS 209), Unity 6000.0.85f2, development build, package `com.chokedbroccoli.floret`.
+Device: Meta Quest 3 (Horizon OS 209), Unity 6000.0.85f2, development build, package `com.chokedbroccoli.floret` (renamed to `com.chokedbroccoli.hyperdream` after these tests).
 Measurements come from the app's own log line `[Floret] perf: ...` (every 4 s) and `[Floret] detect: ...`,
 read over `adb logcat`. The on-screen readout (left controller X) shows the same numbers.
 

@@ -14,7 +14,7 @@ namespace Floret.EditorTools
     /// </summary>
     public static class FloretProjectSetup
     {
-        public const string PackageName = "com.chokedbroccoli.floret";
+        public const string PackageName = "com.chokedbroccoli.hyperdream";
 
         public static void AddPackages()
         {
