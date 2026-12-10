@@ -264,7 +264,7 @@ namespace Floret
 
         void OnDestroy()
         {
-            if (depth != null) depth.enabled = false;
+            // Depth is switched by FilterController (an overlay that is destroyed after a switch must not turn it off again).
             if (material != null) Destroy(material);
         }
     }

@@ -23,6 +23,7 @@ MonoBehaviour:
   rampContrast: 0.25
   rampBrightness: 0.08
   rampLift: 0.55
+  needsDepth: 1
   systemPassthroughOnly: 1
   autoExposure: 1
   exposureTarget: 0.25

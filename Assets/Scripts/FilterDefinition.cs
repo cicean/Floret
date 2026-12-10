@@ -31,6 +31,10 @@ namespace Floret
         [Tooltip("Shadow lift (gamma). Below 1 brightens shadows so dim rooms keep detail.")]
         [Range(0.3f, 1.5f)] public float rampLift = 0.55f;
 
+        [Header("Depth")]
+        [Tooltip("The filter draws from the headset environment depth (Matrix, Minecraft). Flat 2D filters (HUD, Terminator, Cuphead) leave it off. FilterController owns the depth switch.")]
+        public bool needsDepth;
+
         [Header("Passthrough edges (Cuphead ink)")]
         [Tooltip("Let the system passthrough layer draw edges over the whole view (full field of view, real detail, no dependence on the camera picture).")]
         public bool edgeRendering;

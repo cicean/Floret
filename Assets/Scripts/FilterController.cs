@@ -1,4 +1,5 @@
 using System;
+using Meta.XR.EnvironmentDepth;
 using UnityEngine;
 
 namespace Floret
@@ -28,6 +29,7 @@ namespace Floret
         public event Action<FilterDefinition> FilterChanged;
 
         FilterSelection selection;
+        EnvironmentDepthManager depthManager;
         GameObject overlay;
         FilterDefinition current;
         float appliedGain = 1f, nextMapUpdate;
@@ -44,7 +46,18 @@ namespace Floret
         void Start()
         {
             selection = new FilterSelection(filters != null ? filters.Length : 0);
+            depthManager = FindAnyObjectByType<EnvironmentDepthManager>(FindObjectsInactive.Include);
             Apply();
+        }
+
+        // The environment depth runs only while the filter on needs it (Matrix, Minecraft). Applied every frame: an overlay that
+        // is being replaced is destroyed at the end of the frame, after the new overlay was created, and used to switch depth
+        // off again right after a switch (Minecraft then drew a flat far wall without 3D).
+        void UpdateDepth()
+        {
+            if (depthManager == null || selection == null) return;
+            var wanted = DepthPolicy.Wanted(current != null && current.needsDepth, selection.Raw);
+            if (depthManager.enabled != wanted) depthManager.enabled = wanted;
         }
 
         void Update()
@@ -54,6 +67,7 @@ namespace Floret
 
             if (OVRInput.GetDown(OVRInput.Button.One, OVRInput.Controller.RTouch)) { selection.Next(); Apply(); }
             if (OVRInput.GetDown(OVRInput.Button.Two, OVRInput.Controller.RTouch)) { selection.ToggleRaw(); Apply(); }
+            UpdateDepth();
 
             if (tuningVersion != LiveTuning.Version)
             {
