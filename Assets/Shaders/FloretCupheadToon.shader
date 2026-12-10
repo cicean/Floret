@@ -36,6 +36,9 @@ Shader "Floret/CupheadToon"
         _FilmOnly ("1 = only the old-film layer (colour and ink come from the passthrough)", Float) = 1
         _PaintOn ("1 = painted-frame mode: opaque painted picture over the whole view", Float) = 0
         _PaintTex ("Painted picture (set by CupheadToon)", 2D) = "black" {}
+        _NeuralTex ("Neural cartoon picture (set by CupheadToon)", 2D) = "black" {}
+        _NeuralOn ("1 = a neural picture is available", Float) = 0
+        _NeuralMix ("Share of the neural picture in the colour", Range(0, 1)) = 1
         _VigWidth ("Film-cel vignette width (fraction of the camera picture's inner zone)", Range(0.02, 0.8)) = 0.35
         _VigColor ("Colour of the dark film edge", Color) = (0.11, 0.06, 0.07, 1)
         _VigWash ("Share of the local colour kept in the dark film edge", Range(0, 1)) = 0.3
@@ -80,6 +83,9 @@ Shader "Floret/CupheadToon"
             float _BoilStep, _Reveal, _FilmOnly, _PaintOn, _VigWidth, _VigWash, _WashSpread, _InkFade;
             fixed4 _VigColor;
             sampler2D _PaintTex;
+            sampler2D _NeuralTex;
+            float4x4 _NeuralRot;            // camera rotation at the moment the neural picture was captured
+            float _NeuralOn, _NeuralMix;
             float4 _PaintTex_TexelSize;
             fixed4 _InkColor;
 
@@ -109,17 +115,18 @@ Shader "Floret/CupheadToon"
 
             // Where a room direction lands in the camera picture. Returns (u, v, weight): weight is 0 outside the
             // camera's view and fades in over the picture's border, so nothing has a hard edge.
-            float3 ScenePoint(float yaw01, float tanPitch)
+            float3 ScenePointR(float yaw01, float tanPitch, float4x4 rot)
             {
                 if (_SceneOn < 0.5) return float3(0.0, 0.0, 0.0);
                 float a = (yaw01 - 0.5) * 6.2831853;
-                float3 dc = mul((float3x3)_CamRot, float3(sin(a), tanPitch, cos(a)));
+                float3 dc = mul((float3x3)rot, float3(sin(a), tanPitch, cos(a)));
                 dc.z = max(dc.z, 0.1);          // beyond / behind the camera view: clamp to the picture border
                 float2 vp = float2(_CamA.x + _CamA.y * dc.x / dc.z, _CamA.z + _CamA.w * dc.y / dc.z);
                 float edge = min(min(vp.x, 1.0 - vp.x), min(vp.y, 1.0 - vp.y));
                 edge = max(edge, 0.0);
                 return float3(clamp(vp, 0.07, 0.93), saturate(edge / 0.4));
             }
+float3 ScenePoint(float yaw01, float tanPitch) { return ScenePointR(yaw01, tanPitch, _CamRot); }
 
             // The five tones of CupheadRamp (Assets/Scripts/Core/CupheadRamp.cs); keep the two in step.
             float3 Pal(float i)
@@ -175,7 +182,7 @@ Shader "Floret/CupheadToon"
 
             // Old film, head-locked, over everything: flicker, grain, scratches, dust, vignette. Premultiplied colour and
             // alpha. Does not use the camera picture at all, so it covers the whole view.
-            void Film(float2 pix, float2 suv, float2 room, float bs, float reveal, out float3 fp, out float fa)
+            void Film(float2 pix, float2 suv, float2 room, float bs, float reveal, float paperScale, out float3 fp, out float fa)
             {
                 fp = float3(0, 0, 0);
                 fa = 0.0;
@@ -184,7 +191,7 @@ Shader "Floret/CupheadToon"
                 float mottle = VNoise(room * 38.0) * 0.6 + VNoise(room * 110.0) * 0.4;
                 float brush = VNoise(float2(room.x * 9.0, room.y * 80.0));
                 float paper = (mottle - 0.5) * 0.7 + (brush - 0.5) * 0.4;
-                FilmOver(paper > 0.0 ? ToDisplayLinear(float3(1.0, 0.93, 0.8)) : ToDisplayLinear(float3(0.2, 0.1, 0.1)), abs(paper) * _Paper, fp, fa);
+                FilmOver(paper > 0.0 ? ToDisplayLinear(float3(1.0, 0.93, 0.8)) : ToDisplayLinear(float3(0.2, 0.1, 0.1)), abs(paper) * _Paper * paperScale, fp, fa);
                 float fl = (Hash11(bs * 0.5) - 0.5) * 2.0 * _Flicker;
                 FilmOver(fl > 0.0 ? float3(1, 1, 1) : float3(0, 0, 0), abs(fl), fp, fa);
                 float gn = Hash21(pix + bs * 17.0) - 0.5;
@@ -229,7 +236,7 @@ Shader "Floret/CupheadToon"
                     float revealF = 1.0 - smoothstep(_Reveal * 1.6 - 0.15, _Reveal * 1.6, rF);
                     float3 fpF;
                     float faF;
-                    Film(i.pos.xy, suvF, roomF, _BoilStep, revealF, fpF, faF);
+                    Film(i.pos.xy, suvF, roomF, _BoilStep, revealF, 1.0, fpF, faF);
                     return fixed4(fpF, faF);
                 }
 
@@ -248,6 +255,14 @@ Shader "Floret/CupheadToon"
                     float bsP = _BoilStep;
 
                     float3 cIn = tex2Dlod(_PaintTex, float4(sp.xy, 0, 0)).rgb;
+                    // The neural cartoon picture (if there is one) gives the colour; it is drawn by the rotation of ITS capture,
+                    // so it stays glued to the room while the network is busy. The pen lines stay the painted pass's (sharp, current).
+                    if (_NeuralOn > 0.5)
+                    {
+                        float3 spN = ScenePointR(yaw01, tanPitch, _NeuralRot);
+                        float3 nc = tex2Dlod(_NeuralTex, float4(spN.xy, 0, 0)).rgb;
+                        cIn = lerp(cIn, nc, _NeuralMix);
+                    }
                     float sp2 = _WashSpread;
                     float3 wash = (cIn
                         + tex2Dlod(_PaintTex, float4(sp.xy + float2(sp2, sp2), 0, 0)).rgb
@@ -262,6 +277,12 @@ Shader "Floret/CupheadToon"
                     float inkP = tex2Dlod(_PaintTex, float4(uvInk, 0, 0)).a * smoothstep(0.05, _InkFade, sp.z);
                     colP = lerp(colP, _InkColor.rgb, saturate(inkP * _LineGain));
 
+                    // Painted paper: low-contrast mottling and brush streaks fixed to the room, applied as a multiplier so dark
+                    // areas stay dark (an additive cream layer showed as grey clouds over them).
+                    float mottleP = VNoise(roomP * 38.0) * 0.6 + VNoise(roomP * 110.0) * 0.4;
+                    float brushP = VNoise(float2(roomP.x * 9.0, roomP.y * 80.0));
+                    colP *= 1.0 + ((mottleP - 0.5) * 0.7 + (brushP - 0.5) * 0.4) * _Paper;
+
                     // Film-cel vignette: dark vintage edge where the camera picture ends.
                     float vigP = smoothstep(0.0, _VigWidth, sp.z);
                     float3 edgeCol = lerp(_VigColor.rgb, wash * 0.4, _VigWash);
@@ -273,7 +294,7 @@ Shader "Floret/CupheadToon"
                     float revealP = 1.0 - smoothstep(_Reveal * 1.6 - 0.15, _Reveal * 1.6, rP);
                     float3 fpP;
                     float faP;
-                    Film(i.pos.xy, suvP, roomP, bsP, revealP, fpP, faP);
+                    Film(i.pos.xy, suvP, roomP, bsP, revealP, 0.0, fpP, faP);
                     return fixed4(fpP + (1.0 - faP) * (colP * revealP), faP + (1.0 - faP) * revealP);
                 }
 
@@ -353,7 +374,7 @@ Shader "Floret/CupheadToon"
 
                 float3 fp;
                 float fa;
-                Film(i.pos.xy, suv, room, bs, reveal, fp, fa);
+                Film(i.pos.xy, suv, room, bs, reveal, 1.0, fp, fa);
 
                 float3 base = rgb * alphaC;
                 return fixed4(fp + (1.0 - fa) * base, fa + (1.0 - fa) * alphaC);

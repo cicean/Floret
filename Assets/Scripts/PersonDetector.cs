@@ -140,6 +140,24 @@ namespace Floret
             return into.Count;
         }
 
+
+        /// <summary>Half of the letterbox bar of the segmentation input (4:3 image centred in a square), as the outline shader needs it.</summary>
+        public const float SilhouettePad = Pad;
+
+        /// <summary>
+        /// The segmentation mask of a tracked person or object (80x80, y up) and the box in image viewport coordinates, by
+        /// <see cref="Detection.Id"/>. False until the segmentation model has answered for it.
+        /// </summary>
+        public bool TryGetSilhouette(int id, out Texture mask, out Rect view)
+        {
+            mask = null; view = default;
+            if (id >= 100000)
+            {
+                if (objects.TryGetValue(id - 100000, out var o) && o.Mask != null) { mask = o.Mask; view = o.View; return true; }
+            }
+            else if (targets.TryGetValue(id, out var t) && t.Mask != null) { mask = t.Mask; view = t.View; return true; }
+            return false;
+        }
         public string Status { get; private set; } = "off";
 
         void Start()

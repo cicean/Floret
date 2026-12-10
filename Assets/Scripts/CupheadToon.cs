@@ -27,6 +27,15 @@ namespace Floret
         [SerializeField] Material paintMaterial;
         [Tooltip("Width in texels of the painting render textures; the height follows the camera's aspect.")]
         [SerializeField, Range(160, 640)] int paintWidth = 448;
+        [Header("Neural cartoon picture (openspec change cuphead-neural-frame)")]
+        [Tooltip("Style network (ONNX, RGB 0..255 in and out), run on the headset. Without it the filter shows the painted picture alone.")]
+        [SerializeField] Unity.InferenceEngine.ModelAsset neuralModel;
+        [Tooltip("Width in pixels of the network's picture (a multiple of 4); the height follows the camera's aspect.")]
+        [SerializeField, Range(96, 448)] int neuralWidth = 224;   // the candy model is fixed to 224 x 224
+        [Tooltip("How many network layers run per rendered frame (more = faster result, more risk of a slow frame).")]
+        [SerializeField, Range(1, 40)] int neuralLayersPerFrame = 6;
+        [Tooltip("At most this many network runs per second (tune.json: neuralHz).")]
+        [SerializeField] float neuralHz = 8f;
 
         Material material;
         float started = -1f;          // set when the camera picture is first usable; until then nothing is drawn
@@ -48,11 +57,14 @@ namespace Floret
         // tune.json keys and the property of the painting material each one drives.
         static readonly (string key, string property, float value)[] PaintTunables =
         {
-            ("paintRadius", "_Radius", 3f), ("paintQ", "_Q", 8f), ("inkWidth", "_InkWidth", 1.2f), ("inkGain", "_InkGain", 6f),
-            ("inkLo", "_InkLo", 0.08f), ("inkHi", "_InkHi", 0.22f), ("paintGain", "_Gain", 1.6f), ("paintToneGamma", "_ToneGamma", 0.8f),
-            ("paintSoft", "_SoftStart", 0.5f), ("paintHue", "_Hue", 0.9f),
+            ("paintRadius", "_Radius", 3f), ("paintQ", "_Q", 8f), ("inkWidth", "_InkWidth", 1.2f), ("inkGain", "_InkGain", 14f),
+            ("inkLo", "_InkLo", 0.05f), ("inkHi", "_InkHi", 0.16f), ("paintGain", "_Gain", 1.6f), ("paintToneGamma", "_ToneGamma", 0.8f),
+            ("paintSoft", "_SoftStart", 0.5f), ("paintHue", "_Hue", 0.6f),
         };
 
+        Vector4 camA;
+        NeuralStylizer stylizer;
+        float nextNeural, nextNeuralLog;
         RenderTexture rtBase, rtTensorA, rtTensorB, rtPaint, rtOut;
         int paintHeight;
         bool paintedOnce;
@@ -64,6 +76,7 @@ namespace Floret
             var h = Mathf.Max(64, Mathf.RoundToInt(paintWidth * aspect));
             if (rtOut != null && paintHeight == h) return;
 
+            Shader.SetGlobalFloat("_FloretPaintOn", 0f);
             ReleasePaintTargets();
             paintHeight = h;
             RenderTexture Make(RenderTextureFormat format, string name)
@@ -80,6 +93,57 @@ namespace Floret
             rtOut = Make(RenderTextureFormat.ARGB32, "PaintOut");
             paintMaterial.SetVector("_Texel", new Vector4(1f / paintWidth, 1f / h, paintWidth, h));
             material.SetTexture("_PaintTex", rtOut);
+        }
+
+        // The painted picture and where the camera picture sits in the room, for the cartoon characters (Floret/ToonObject)
+        // that are drawn by ToonObjects on top of this overlay.
+        void PublishGlobals()
+        {
+            var on = painted && paintedOnce && rtOut != null;
+            Shader.SetGlobalFloat("_FloretPaintOn", on ? 1f : 0f);
+            if (!on) return;
+            Shader.SetGlobalTexture("_FloretPaintTex", rtOut);
+            Shader.SetGlobalMatrix("_FloretCamRot", camRotation);
+            Shader.SetGlobalVector("_FloretCamA", camA);
+            Shader.SetGlobalVector("_FloretHead", transform.position);
+        }
+
+        // Starts a network run on the base picture of this camera frame, at most `neuralHz` times a second and never while a
+        // run is still going: the network is slower than the camera, and the overlay shows each result by the rotation it was
+        // captured at, so the picture stays put in the room whatever the delay.
+        void StartNeural(Texture camTexture)
+        {
+            if (neuralModel == null) return;
+            if (stylizer == null)
+            {
+                var w = Mathf.Max(96, (neuralWidth / 4) * 4);
+                var aspect = camTexture.width > 0 && camTexture.height > 0 ? camTexture.height / (float)camTexture.width : 0.75f;
+                // This network is fixed to a square input (224 x 224 in the model file): the 4:3 camera picture is squeezed into it and
+                // the result is read back with the same uv, so every point still lands on the same place in the picture.
+                var h = w;
+                try { stylizer = new NeuralStylizer(neuralModel, w, h, neuralLayersPerFrame); Debug.Log($"[Floret] neural: model loaded, {w}x{h}"); }
+                catch (System.Exception e) { Debug.LogWarning("[Floret] neural: could not load the model: " + e.Message); neuralModel = null; return; }
+            }
+            if (stylizer.Busy || Time.unscaledTime < nextNeural) return;
+            nextNeural = Time.unscaledTime + 1f / Mathf.Max(0.5f, LiveTuning.Get("neuralHz", neuralHz));
+            stylizer.Run(rtBase, camRotation);
+        }
+
+        void PublishNeural()
+        {
+            var on = stylizer != null && stylizer.HasResult;
+            material.SetFloat("_NeuralOn", on ? 1f : 0f);
+            material.SetFloat("_NeuralMix", LiveTuning.Get("neuralMix", 1f));
+            if (on)
+            {
+                material.SetTexture("_NeuralTex", stylizer.Result);
+                material.SetMatrix("_NeuralRot", stylizer.ResultRotation);
+            }
+            if (stylizer != null && Time.unscaledTime >= nextNeuralLog)
+            {
+                nextNeuralLog = Time.unscaledTime + 4f;
+                Debug.Log($"[Floret] neural: results={stylizer.Version} lastRun={stylizer.LastSeconds * 1000f:F0} ms busy={stylizer.Busy}");
+            }
         }
 
         void ReleasePaintTargets()
@@ -102,6 +166,7 @@ namespace Floret
             Graphics.Blit(rtBase, rtPaint, paintMaterial, 4);
             Graphics.Blit(rtPaint, rtOut, paintMaterial, 5);
             paintedOnce = true;
+            StartNeural(camTexture);
         }
 
         void Awake()
@@ -154,6 +219,8 @@ namespace Floret
 
             if (!filmOnly) UpdateScene();
             material.SetFloat("_PaintOn", painted && paintedOnce ? 1f : 0f);
+            PublishGlobals();
+            PublishNeural();
 
             material.SetFloat("_BoilStep", BoilClock.Seed(Time.unscaledTime, LiveTuning.Get("boilHz", boilHz)));
 
@@ -203,14 +270,17 @@ namespace Floret
                 sensor.x * scale.x, sensor.y * scale.y);
             var pp = new Vector2(k.PrincipalPoint.x, sensor.y - k.PrincipalPoint.y);
 
-            material.SetVector("_CamA", new Vector4(
+            camA = new Vector4(
                 (pp.x - crop.x) / crop.width, k.FocalLength.x / crop.width,
-                (pp.y - crop.y) / crop.height, k.FocalLength.y / crop.height));
+                (pp.y - crop.y) / crop.height, k.FocalLength.y / crop.height);
+            material.SetVector("_CamA", camA);
             return true;
         }
 
         void OnDestroy()
         {
+            Shader.SetGlobalFloat("_FloretPaintOn", 0f);
+            stylizer?.Dispose();
             ReleasePaintTargets();
             if (paintMaterial != null && painted) Destroy(paintMaterial);
             if (material != null) Destroy(material);

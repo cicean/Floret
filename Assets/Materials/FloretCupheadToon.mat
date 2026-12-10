@@ -23,6 +23,10 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _NeuralTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _PaintTex:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -49,6 +53,8 @@ Material:
     - _LineHi: 0.36
     - _LineLo: 0.18
     - _LineWidth: 2.2
+    - _NeuralMix: 1
+    - _NeuralOn: 0
     - _PaintOn: 0
     - _Paper: 0.4
     - _Reveal: 1

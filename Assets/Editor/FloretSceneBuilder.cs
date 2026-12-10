@@ -202,9 +202,11 @@ namespace Floret.EditorTools
             controllerGo.AddComponent<Floret.LiveTuning>();      // reads tune.json while tuning on device
             hud.soundProfile = Floret.SoundProfile.Hud;
             matrix.soundProfile = Floret.SoundProfile.Matrix;
+            matrix.needsDepth = true;        // Matrix and Minecraft draw from the headset depth; HUD, Terminator and Cuphead are flat 2D
             matrix.ambientClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/MatrixMusic.wav");
             matrix.ambientIsMusic = matrix.ambientClip != null;   // original track; falls back to SoundSynth.MatrixMusic if missing
             minecraft.soundProfile = Floret.SoundProfile.Minecraft;
+            minecraft.needsDepth = true;
             EditorUtility.SetDirty(hud);
             EditorUtility.SetDirty(matrix);
             EditorUtility.SetDirty(minecraft);
@@ -381,6 +383,14 @@ namespace Floret.EditorTools
             // The painted-frame pass chain (Kuwahara painting and pen lines on the camera picture); see openspec change cuphead-painted-frame.
             var paintMat = FeedMaterial("Assets/Materials/FloretPaintedFrame.mat", "Hidden/Floret/PaintedFrame");
             Wire(root.AddComponent<Floret.CupheadToon>(), ("template", mat), ("paintMaterial", paintMat));
+            // Whole-picture neural cartoonisation (openspec change cuphead-neural-frame): a small style network (ONNX Model Zoo
+            // fast neural style "candy", BSD-3-Clause) turns camera frames into a cartoon picture, asynchronously, and the overlay
+            // shows it by the pose each frame was captured at. The cartoon-character overlay (ToonObjects, change
+            // cartoon-object-redraw) stays in the project but is not enabled: too slow and it cannot hide the real object.
+            var neuralModel = AssetDatabase.LoadAssetAtPath<Unity.InferenceEngine.ModelAsset>("Assets/Models/candy-9.onnx");
+            if (neuralModel == null) Debug.LogWarning("[Floret] Assets/Models/candy-9.onnx is not imported as a model; the Cuphead filter falls back to the painted picture.");
+            var cupheadToon = root.GetComponent<Floret.CupheadToon>();
+            Wire(cupheadToon, ("neuralModel", neuralModel));
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
             Object.DestroyImmediate(root);
             return prefab;
@@ -407,7 +417,7 @@ namespace Floret.EditorTools
             filter.edgeColor = new Color(0.03f, 0.02f, 0.02f, 1f);
             filter.exposureTarget = 0.55f;
             filter.exposureLogAverage = false;
-            filter.detectPeople = false;
+            filter.detectPeople = false;    // no recognition: the whole picture is stylised, nothing is replaced
             filter.showTargetBoxes = false;
             filter.soundProfile = Floret.SoundProfile.Cuphead;   // generated 1930s ragtime music and a needle-drop entry
             EditorUtility.SetDirty(filter);
