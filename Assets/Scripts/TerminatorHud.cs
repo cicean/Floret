@@ -15,7 +15,12 @@ namespace Floret
         [SerializeField] int seed = 7;
         [SerializeField] float bodySize = 0.0042f;
 
-        public static readonly Color TextColor = new Color(0.86f, 1f, 0.94f, 1f);
+        /// <summary>Main text and tables: pale cyan-grey, measured on the film (168 198 193).</summary>
+        public static readonly Color TextColor = new Color(0.66f, 0.78f, 0.76f, 1f);
+        /// <summary>Outlines, frames, compass and thin grids: warm white, measured on the film (240 232 228).</summary>
+        public static readonly Color LineColor = new Color(0.94f, 0.91f, 0.89f, 1f);
+        /// <summary>Mesh and grids drawn on black: light cyan, measured on the film (160 185 191).</summary>
+        public static readonly Color MeshColor = new Color(0.68f, 0.80f, 0.83f, 1f);
 
         /// <summary>Set by PersonDetector while people are targeted: page text fades back so the target tables stay readable.</summary>
         public static bool TargetsVisible;
@@ -37,6 +42,22 @@ namespace Floret
         readonly List<Transform> starRays = new List<Transform>();
         float starNext;
         int starFrame;
+        // ---- search mode (film 59.4-60.2 s): TARGET NOT ACQUIRED, a growing grid with two scanning lines, a hopping reticle ----
+        /// <summary>Set by PersonDetector every frame: any target is being scanned, where the detected targets are (view fractions), and where the scanned one is.</summary>
+        public static bool Scanning;
+        public static readonly System.Collections.Generic.List<Vector2> SearchCentres = new System.Collections.Generic.List<Vector2>();
+        public static bool HasScanTarget;
+        public static Vector2 ScanTarget;
+        const float HudWidth = 1.40f, HudHeight = 0.92f;   // the HUD plane, as the compass and the grid use it
+        readonly SearchMode search = new SearchMode();
+        Transform searchRoot, searchGrid, searchReticle, searchSquare, searchVLine, searchHLine;
+        TextPair searchTop, searchBottom;
+        Material discMaterial, scanLineMaterial;
+        Texture2D discTexture;
+        float searchTyped, sceneGridAge;
+        int searchShownTop, searchShownBottom;
+        string searchTopFull = "";
+        const float GridCell = 0.032f;
         int shownPage = -1;
         readonly string[] lastText = new string[MaxTexts];
 
@@ -46,12 +67,13 @@ namespace Floret
         {
             model = new TerminatorHudModel(seed);
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            lineMaterial = new Material(Shader.Find("Sprites/Default")) { color = TextColor };
-            compassMaterial = new Material(Shader.Find("Sprites/Default")) { color = TextColor };
+            lineMaterial = new Material(Shader.Find("Sprites/Default")) { color = LineColor };
+            compassMaterial = new Material(Shader.Find("Sprites/Default")) { color = LineColor };
 
             for (var i = 0; i < MaxTexts; i++) texts.Add(MakeText("Text" + i));
             compass = BuildCompass();
             star = BuildStar();
+            BuildSearch();
             grid = BuildGrid();
         }
 
@@ -66,7 +88,7 @@ namespace Floret
             model.Tick(Time.unscaledDeltaTime);
             if (model.PageIndex != shownPage) BindPage();
 
-            dim = Mathf.MoveTowards(dim, Focused ? 0f : (TargetsVisible || ObjectScanned) ? DimmedAlpha : 1f, Time.unscaledDeltaTime * 3f);
+            dim = Mathf.MoveTowards(dim, (Focused || ObjectScanned || search.Active) ? 0f : TargetsVisible ? DimmedAlpha : 1f, Time.unscaledDeltaTime * 3f);
             var alpha = model.Alpha * dim;
             var blocks = model.Page.Blocks;
             for (var i = 0; i < blocks.Length; i++)
@@ -87,6 +109,7 @@ namespace Floret
 
             if (compassCross != null) compassCross.localRotation = Quaternion.Euler(0f, 0f, -Time.unscaledTime * 30f);
             UpdateStar();
+            UpdateSearch();
 
             var c = lineMaterial.color;
             c.a = alpha;
@@ -244,6 +267,164 @@ namespace Floret
                 s.y = 0.068f * (0.55f + 0.45f * ((starFrame + i * 3) % 4) / 3f);
                 starRays[i].localScale = s;
             }
+        }
+
+        // ---- search mode ----------------------------------------------------------------------------------------------
+
+        static Vector3 HudPoint(float fx, float fy, float z) => new Vector3((fx - 0.5f) * HudWidth, (fy - 0.5f) * HudHeight, z);
+
+        // The red dot at the centre of the view: whatever it rests on is scanned.
+        void BuildAimDot()
+        {
+            const int tex = 32;
+            var t = new Texture2D(tex, tex, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            for (var y = 0; y < tex; y++)
+                for (var x = 0; x < tex; x++)
+                {
+                    var r = Mathf.Sqrt((x - tex / 2f + 0.5f) * (x - tex / 2f + 0.5f) + (y - tex / 2f + 0.5f) * (y - tex / 2f + 0.5f)) / (tex / 2f);
+                    t.SetPixel(x, y, new Color(1f, 0.12f, 0.08f, Mathf.Clamp01((1f - r) * 6f)));
+                }
+            t.Apply(false);
+            var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Destroy(q.GetComponent<Collider>());
+            q.name = "AimDot";
+            q.transform.SetParent(transform, false);
+            q.GetComponent<MeshRenderer>().sharedMaterial = new Material(Shader.Find("Sprites/Default")) { mainTexture = t, renderQueue = 3030 };
+            q.transform.localPosition = HudPoint(0.5f, 0.5f, distance - 0.002f);
+            q.transform.localScale = new Vector3(0.016f, 0.016f, 1f);
+        }
+
+        void BuildSearch()
+        {
+            searchRoot = new GameObject("Search").transform;
+            searchRoot.SetParent(transform, false);
+
+            // The reticle: a translucent grey disc with a thin ring and a thin dark cross.
+            const int tex = 96;
+            discTexture = new Texture2D(tex, tex, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            for (var y = 0; y < tex; y++)
+                for (var x = 0; x < tex; x++)
+                {
+                    var r = Mathf.Sqrt((x - tex / 2f + 0.5f) * (x - tex / 2f + 0.5f) + (y - tex / 2f + 0.5f) * (y - tex / 2f + 0.5f)) / (tex / 2f);
+                    var a = r < 0.96f ? 0.5f : 0f;
+                    var ring = Mathf.Abs(r - 0.68f) < 0.018f;
+                    discTexture.SetPixel(x, y, ring ? new Color(0.25f, 0.25f, 0.27f, 0.75f) : new Color(0.80f, 0.82f, 0.84f, a));
+                }
+            discTexture.Apply(false);
+            discMaterial = new Material(Shader.Find("Sprites/Default")) { mainTexture = discTexture, renderQueue = 3020 };
+            var dark = new Material(Shader.Find("Sprites/Default")) { color = new Color(0.12f, 0.12f, 0.13f, 0.8f), renderQueue = 3021 };
+            scanLineMaterial = new Material(Shader.Find("Sprites/Default")) { color = Color.white, renderQueue = 3022 };
+
+            var reticle = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Destroy(reticle.GetComponent<Collider>());
+            reticle.name = "Reticle";
+            reticle.transform.SetParent(searchRoot, false);
+            reticle.GetComponent<MeshRenderer>().sharedMaterial = discMaterial;
+            const float disc = 0.17f;                                              // 12 % of the HUD width
+            reticle.transform.localScale = new Vector3(disc, disc, 1f);
+            searchReticle = reticle.transform;
+            Bar(searchReticle, dark, 0f, 0f, 0.62f, 0.012f);                       // in the disc's own units (the disc is 1 x 1 here)
+            Bar(searchReticle, dark, 0f, 0f, 0.012f, 0.62f);
+
+            // The grid at the lower right: 12 x 11 cells; it grows from its top-left corner.
+            searchGrid = new GameObject("SearchGrid").transform;
+            searchGrid.SetParent(searchRoot, false);
+            var gridLine = new Material(Shader.Find("Sprites/Default")) { color = LineColor, renderQueue = 3015 };
+            float gw = SearchMode.GridCols * GridCell, gh = SearchMode.GridRows * GridCell;
+            for (var i = 0; i <= SearchMode.GridCols; i++) Bar(searchGrid, gridLine, i * GridCell, -gh / 2f, 0.0014f, gh);
+            for (var j = 0; j <= SearchMode.GridRows; j++) Bar(searchGrid, gridLine, gw / 2f, -j * GridCell, gw, 0.0014f);
+            searchVLine = Bar(searchGrid, scanLineMaterial, 0f, -gh / 2f, 0.0030f, gh);   // the bright scanning cross
+            searchHLine = Bar(searchGrid, scanLineMaterial, gw / 2f, 0f, gw, 0.0030f);
+            searchGrid.localPosition = HudPoint(0.64f, 0.46f, distance);
+
+            searchTop = MakeText("SearchTop");
+            searchBottom = MakeText("SearchBottom");
+            foreach (var tm in new[] { searchTop.Main, searchTop.Shadow })
+            {
+                tm.transform.SetParent(searchRoot, false);
+                tm.anchor = TextAnchor.UpperRight; tm.alignment = TextAlignment.Right; tm.characterSize = bodySize * 1.05f;
+            }
+            foreach (var tm in new[] { searchBottom.Main, searchBottom.Shadow })
+            {
+                tm.transform.SetParent(searchRoot, false);
+                tm.anchor = TextAnchor.LowerLeft; tm.alignment = TextAlignment.Left; tm.characterSize = bodySize * 1.9f;
+            }
+            searchTop.Main.transform.localPosition = HudPoint(0.97f, 0.88f, distance);
+            searchTop.Shadow.transform.localPosition = searchTop.Main.transform.localPosition + new Vector3(0.0016f, -0.0016f, 0.002f);
+            searchBottom.Main.transform.localPosition = HudPoint(0.06f, 0.10f, distance);
+            searchBottom.Shadow.transform.localPosition = searchBottom.Main.transform.localPosition + new Vector3(0.0016f, -0.0016f, 0.002f);
+
+            var sq = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Destroy(sq.GetComponent<Collider>());
+            sq.name = "SearchSquare";
+            sq.transform.SetParent(searchRoot, false);
+            sq.GetComponent<MeshRenderer>().sharedMaterial = scanLineMaterial;
+            sq.transform.localScale = new Vector3(0.034f, 0.034f, 1f);
+            searchSquare = sq.transform;
+            searchRoot.gameObject.SetActive(false);
+        }
+
+        void UpdateSearch()
+        {
+            if (searchRoot == null) return;
+            var centres = new (float x, float y)[SearchCentres.Count];
+            for (var i = 0; i < centres.Length; i++) centres[i] = (SearchCentres[i].x, SearchCentres[i].y);
+            search.Update(Time.unscaledDeltaTime, Scanning, centres, HasScanTarget ? ((float, float)?)(ScanTarget.x, ScanTarget.y) : null);
+            var on = search.Active;
+            // The film also shows the grid with its two jumping lines in the upper right for the first seconds of a scan (0.25-2.75 s, 32 s, 40 s), then drops it.
+            sceneGridAge = Scanning ? sceneGridAge + Time.unscaledDeltaTime : 0f;
+            var sceneGrid = !on && Scanning && sceneGridAge < 2.8f;
+            var show = on || sceneGrid;
+            if (searchRoot.gameObject.activeSelf != show) { searchRoot.gameObject.SetActive(show); if (on) { searchTyped = 0f; searchShownTop = searchShownBottom = 0; } }
+            if (!show) return;
+            foreach (var t in new[] { searchTop.Main.transform, searchTop.Shadow.transform, searchBottom.Main.transform, searchBottom.Shadow.transform })
+                t.gameObject.SetActive(on);
+            if (sceneGrid)
+            {
+                searchGrid.gameObject.SetActive(true);
+                searchGrid.localPosition = HudPoint(0.60f, 0.93f, distance);
+                searchGrid.localScale = Vector3.one * Mathf.Min(1f, 0.05f + sceneGridAge / 0.5f);
+                var rk = new System.Random(5 + (int)(sceneGridAge / SearchMode.LineHop) * 7919); var sl = (col: rk.Next(SearchMode.GridCols + 1), row: rk.Next(SearchMode.GridRows + 1));
+                searchVLine.localPosition = new Vector3(sl.col * GridCell, -SearchMode.GridRows * GridCell / 2f, 0f);
+                searchHLine.localPosition = new Vector3(SearchMode.GridCols * GridCell / 2f, -sl.row * GridCell, 0f);
+                searchSquare.gameObject.SetActive(false);
+                return;
+            }
+            searchGrid.localPosition = HudPoint(0.64f, 0.46f, distance);
+
+            searchTyped += Time.unscaledDeltaTime;
+            var reticle = search.Reticle;
+            searchReticle.gameObject.SetActive(false);        // the grey crosshair disc is left out on request
+            searchReticle.localPosition = HudPoint(reticle.x, reticle.y, distance - 0.001f);
+
+            // The grid grows from its top-left corner; the two bright lines jump about inside it.
+            searchGrid.gameObject.SetActive(!search.Acquired);
+            searchGrid.localScale = Vector3.one * search.GridGrow;
+            var lines = search.ScanLines;
+            float gw = SearchMode.GridCols * GridCell, gh = SearchMode.GridRows * GridCell;
+            searchVLine.localPosition = new Vector3(lines.col * GridCell, -gh / 2f, 0f);
+            searchHLine.localPosition = new Vector3(gw / 2f, -lines.row * GridCell, 0f);
+
+            // Texts: typed in over 0.6 s, with typing clicks; the numbers keep refreshing.
+            var top = search.Caption + "\n" + search.ScanModeNumbers(searchTyped);
+            var topShown = Mathf.Min(top.Length, Mathf.CeilToInt(top.Length * Mathf.Clamp01(searchTyped / 0.6f)));
+            if (topShown > searchShownTop) HudTypeSound.Typed();
+            searchShownTop = topShown;
+            var topText = top.Substring(0, topShown);
+            const string bottom = "SEARCH MODE";
+            var bottomShown = Mathf.Min(bottom.Length, Mathf.CeilToInt(bottom.Length * Mathf.Clamp01(searchTyped / 0.5f)));
+            if (bottomShown > searchShownBottom) HudTypeSound.Typed();
+            searchShownBottom = bottomShown;
+            if (searchTop.Main.text != topText) { searchTop.Main.text = topText; searchTop.Shadow.text = topText; }
+            var bText = bottom.Substring(0, bottomShown);
+            if (searchBottom.Main.text != bText) { searchBottom.Main.text = bText; searchBottom.Shadow.text = bText; }
+            SetAlpha(searchTop, 1f); SetAlpha(searchBottom, 1f);
+
+            // The blinking square after SEARCH MODE.
+            var b = searchBottom.Main.GetComponent<MeshRenderer>().bounds;
+            var local = searchRoot.InverseTransformPoint(new Vector3(b.max.x, b.center.y, b.center.z));
+            searchSquare.localPosition = new Vector3(local.x + 0.05f, local.y, distance - 0.001f);
+            searchSquare.gameObject.SetActive(bottomShown >= bottom.Length && search.SquareOn);
         }
 
         // Thin grid reticle (8 x 6 cells), anchored by its top-left corner.

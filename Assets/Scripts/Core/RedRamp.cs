@@ -14,10 +14,10 @@ namespace Floret
         static readonly float[][] Colors =
         {
             new[] { 0.00f, 0.00f, 0.00f },
-            new[] { 0.28f, 0.00f, 0.03f },
-            new[] { 0.85f, 0.04f, 0.08f },
-            new[] { 1.00f, 0.30f, 0.34f },
-            new[] { 1.00f, 0.88f, 0.88f },
+            new[] { 0.32f, 0.034f, 0.031f },
+            new[] { 0.80f, 0.105f, 0.093f },
+            new[] { 1.00f, 0.250f, 0.220f },
+            new[] { 1.00f, 0.900f, 0.860f },
         };
 
         /// <summary>Exposure gain, shadow lift (gamma), then contrast around mid-grey and brightness offset, same order as the shader.</summary>

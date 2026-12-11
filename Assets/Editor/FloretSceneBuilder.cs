@@ -167,7 +167,7 @@ namespace Floret.EditorTools
             // Person detection: small on-device model, switched on by filters that set detectPeople.
             var detectorGo = new GameObject("PersonDetector");
             var detector = detectorGo.AddComponent<Floret.PersonDetector>();
-            var targetCream = FlatMaterial("Assets/Materials/FloretHudCream.mat", new Color(0.93f, 0.9f, 0.82f, 1f));
+            var targetCream = FlatMaterial("Assets/Materials/FloretHudCream.mat", new Color(0.94f, 0.91f, 0.89f, 1f));
             var zoomMat = FeedMaterial("Assets/Materials/FloretZoomCrop.mat", "Floret/ZoomCrop");
             zoomMat.SetFloat("_Contrast", RampContrast);
             zoomMat.SetFloat("_Brightness", RampBrightness);
@@ -182,10 +182,11 @@ namespace Floret.EditorTools
                 AssetDatabase.CreateAsset(letterbox, "Assets/Materials/FloretLetterbox.mat");
             }
             var modelAsset = AssetDatabase.LoadAssetAtPath<Unity.InferenceEngine.ModelAsset>("Assets/Models/yolo11n-seg-416.onnx");
+            var fastAsset = AssetDatabase.LoadAssetAtPath<Unity.InferenceEngine.ModelAsset>("Assets/Models/fastsam-s-416.onnx");   // class-agnostic: big things COCO has no name for
             if (modelAsset == null) Debug.LogWarning("[Floret] Assets/Models/yolo11n-seg-416.onnx not imported as a model; person detection stays off.");
             var poseAsset = AssetDatabase.LoadAssetAtPath<Unity.InferenceEngine.ModelAsset>("Assets/Models/yolo11n-pose-416.onnx");
             if (poseAsset == null) Debug.LogWarning("[Floret] Assets/Models/yolo11n-pose-416.onnx not imported as a model; body grids fall back to the rule layout.");
-            Wire(detector, ("model", modelAsset), ("poseModel", poseAsset), ("letterboxMaterial", letterbox), ("boxMaterial", targetCream), ("zoomMaterial", zoomMat), ("outlineMaterial", outlineMat),
+            Wire(detector, ("model", modelAsset), ("poseModel", poseAsset), ("fastModel", fastAsset), ("letterboxMaterial", letterbox), ("boxMaterial", targetCream), ("zoomMaterial", zoomMat), ("outlineMaterial", outlineMat),
                 ("camera_", left), ("display", display), ("boxParent", eye));
             hud.detectPeople = true;
             EditorUtility.SetDirty(hud);
