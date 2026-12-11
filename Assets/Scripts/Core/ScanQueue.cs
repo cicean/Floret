@@ -30,6 +30,8 @@ namespace Floret
         public float Duration { get; private set; } = ScanSeconds;
         /// <summary>While set, the current scan is never dropped when its target is lost (the head analysis runs on a frozen picture).</summary>
         public bool Lock { get; set; }
+        /// <summary>Optional: higher numbers are scanned first (people and animals, then big objects); ties go to the one nearest the centre.</summary>
+        public Func<int, int> PriorityOf { get; set; }
 
         /// <summary>
         /// `targets` holds (id, x, y, seconds): each live target's centre relative to the screen centre in any consistent
@@ -76,11 +78,13 @@ namespace Floret
         {
             var best = -1;
             var bestD = float.MaxValue;
+            var bestP = int.MinValue;
             for (var i = 0; i < targets.Count; i++)
             {
                 if (cooldown.ContainsKey(targets[i].id)) continue;
+                var p = PriorityOf != null ? PriorityOf(targets[i].id) : 0;          // people and animals first, then big things
                 var d = targets[i].x * targets[i].x + targets[i].y * targets[i].y;   // distance from the screen centre
-                if (d < bestD) { bestD = d; best = i; }
+                if (p > bestP || (p == bestP && d < bestD)) { bestP = p; bestD = d; best = i; }
             }
             if (best < 0) { passCount = 0; return; }   // nothing left: the next pass starts from the centre again
             Current = targets[best].id;
@@ -140,6 +144,7 @@ namespace Floret
                 case 1: return "BMX FREESTYLE";
                 case 5: case 7: return "FREIGHT VEHICLE";
             }
+            if (classId >= 1000) return "UNIDENTIFIED OBJECT";      // found by the class-agnostic model
             return classId >= 0 && classId < Coco.Length ? Coco[classId] : "UNKNOWN";
         }
 

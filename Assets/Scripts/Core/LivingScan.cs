@@ -369,5 +369,131 @@ namespace Floret
                     }
                 }
         }
+
+        /// <summary>
+        /// Builds the mesh from the captured picture itself: points are put where the picture has structure (edges, eyes, brows, the mouth,
+        /// the hair line), inside an oval, joined by a Delaunay triangulation. Every capture gives its own mesh. `lum` is w x h brightness
+        /// (row 0 at the bottom); the mesh covers the middle 80 % of the picture and is returned in 0..1 of that window, y up.
+        /// Edges are ordered from the chin upwards so they can be drawn progressively.
+        /// </summary>
+        public void BuildFromContent(float[] lum, int w, int h, int seed = 1)
+        {
+            Segments.Clear();
+            seen.Clear();
+            if (lum == null || w < 8 || h < 8 || lum.Length < w * h) return;
+            var rnd = new Random(seed);
+            // gradient strength over the middle window, weighted towards the centre
+            var grad = new float[w * h];
+            for (var y = 1; y < h - 1; y++)
+                for (var x = 1; x < w - 1; x++)
+                {
+                    var gx = lum[y * w + x + 1] - lum[y * w + x - 1];
+                    var gy = lum[(y + 1) * w + x] - lum[(y - 1) * w + x];
+                    grad[y * w + x] = (float)Math.Sqrt(gx * gx + gy * gy);
+                }
+            var pts = new List<(float x, float y)>();
+            // the oval outline
+            const int outline = 20;
+            for (var i = 0; i < outline; i++)
+            {
+                var a = 2.0 * Math.PI * i / outline;
+                pts.Add((0.5f + 0.5f * (float)Math.Cos(a), 0.5f + 0.5f * (float)Math.Sin(a)));
+            }
+            // feature points: the strongest remaining gradient, with a minimum spacing
+            const float spacing = 0.085f;
+            const int features = 60;
+            var taken = new bool[w * h];
+            for (var n = 0; n < features; n++)
+            {
+                var best = -1f; var bx = -1; var by = -1;
+                for (var y = (int)(h * 0.1f); y < (int)(h * 0.9f); y++)
+                    for (var x = (int)(w * 0.1f); x < (int)(w * 0.9f); x++)
+                    {
+                        if (taken[y * w + x]) continue;
+                        float u = (x / (float)w - 0.1f) / 0.8f, v = (y / (float)h - 0.1f) / 0.8f;
+                        float ex = (u - 0.5f) / 0.46f, ey = (v - 0.5f) / 0.46f;
+                        if (ex * ex + ey * ey > 1f) continue;                                  // inside the oval
+                        var weight = 1f - 0.5f * (ex * ex + ey * ey);
+                        var g = grad[y * w + x] * weight;
+                        if (g > best) { best = g; bx = x; by = y; }
+                    }
+                if (bx < 0) break;
+                float pu = (bx / (float)w - 0.1f) / 0.8f, pv = (by / (float)h - 0.1f) / 0.8f;
+                pts.Add((pu, pv));
+                // suppress the neighbourhood
+                for (var y = 0; y < h; y++)
+                    for (var x = 0; x < w; x++)
+                    {
+                        float u = (x / (float)w - 0.1f) / 0.8f - pu, v = (y / (float)h - 0.1f) / 0.8f - pv;
+                        if (u * u + v * v < spacing * spacing) taken[y * w + x] = true;
+                    }
+            }
+            // a few random fillers so flat areas are not empty
+            for (var i = 0; i < 10; i++)
+            {
+                float u = 0.15f + 0.7f * (float)rnd.NextDouble(), v = 0.15f + 0.7f * (float)rnd.NextDouble();
+                var ex = (u - 0.5f) / 0.42f; var ey = (v - 0.5f) / 0.42f;
+                if (ex * ex + ey * ey < 1f) pts.Add((u, v));
+            }
+            foreach (var tri in Delaunay(pts))
+            {
+                AddEdge(pts[tri.a], pts[tri.b]); AddEdge(pts[tri.b], pts[tri.c]); AddEdge(pts[tri.c], pts[tri.a]);
+            }
+        }
+
+        readonly HashSet<long> seen = new HashSet<long>();
+
+        void AddEdge((float x, float y) p, (float x, float y) q)
+        {
+            long key(float x, float y) => (long)Math.Round(x * 4000) * 100000L + (long)Math.Round(y * 4000);
+            var k1 = key(p.x, p.y); var k2 = key(q.x, q.y);
+            var k = k1 < k2 ? k1 * 7919L + k2 : k2 * 7919L + k1;
+            if (!seen.Add(k)) return;
+            var order = Math.Max(0f, Math.Min(1f, ((p.y + q.y) * 0.5f)));                  // from the chin (bottom) upwards
+            Segments.Add((p, q, order));
+        }
+
+        static List<(int a, int b, int c)> Delaunay(List<(float x, float y)> pts)
+        {
+            // Bowyer-Watson with a super triangle; small point counts, so the plain version is fine.
+            var n = pts.Count;
+            var all = new List<(float x, float y)>(pts) { (-10f, -10f), (10f, -10f), (0f, 10f) };
+            var tris = new List<(int a, int b, int c)> { (n, n + 1, n + 2) };
+            for (var i = 0; i < n; i++)
+            {
+                var bad = new List<(int a, int b, int c)>();
+                foreach (var t in tris) if (InCircle(all[t.a], all[t.b], all[t.c], all[i])) bad.Add(t);
+                var edges = new List<(int a, int b)>();
+                foreach (var t in bad)
+                {
+                    foreach (var e in new[] { (t.a, t.b), (t.b, t.c), (t.c, t.a) })
+                    {
+                        var shared = false;
+                        foreach (var o in bad)
+                        {
+                            if (o.Equals(t)) continue;
+                            if (HasEdge(o, e.Item1, e.Item2)) { shared = true; break; }
+                        }
+                        if (!shared) edges.Add((e.Item1, e.Item2));
+                    }
+                }
+                tris.RemoveAll(t => bad.Contains(t));
+                foreach (var e in edges) tris.Add((e.a, e.b, i));
+            }
+            tris.RemoveAll(t => t.a >= n || t.b >= n || t.c >= n);
+            return tris;
+        }
+
+        static bool HasEdge((int a, int b, int c) t, int u, int v) =>
+            (t.a == u && t.b == v) || (t.b == u && t.c == v) || (t.c == u && t.a == v) ||
+            (t.a == v && t.b == u) || (t.b == v && t.c == u) || (t.c == v && t.a == u);
+
+        static bool InCircle((float x, float y) a, (float x, float y) b, (float x, float y) c, (float x, float y) p)
+        {
+            double ax = a.x - p.x, ay = a.y - p.y, bx = b.x - p.x, by = b.y - p.y, cx = c.x - p.x, cy = c.y - p.y;
+            var det = (ax * ax + ay * ay) * (bx * cy - cx * by) - (bx * bx + by * by) * (ax * cy - cx * ay) + (cx * cx + cy * cy) * (ax * by - bx * ay);
+            var orient = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+            return orient > 0 ? det > 1e-12 : det < -1e-12;
+        }
     }
 }

@@ -14,7 +14,7 @@ Shader "Floret/ObjectOutline"
         _Progress ("Draw-on 0..1", Range(0, 1)) = 1
         _Alpha ("Opacity", Range(0, 1)) = 1
         _LinePixels ("Line width in screen pixels", Range(0.5, 5)) = 1.6
-        _Tint ("Line colour", Color) = (0.96, 1, 0.98, 1)
+        _Tint ("Line colour", Color) = (0.94, 0.91, 0.89, 1)
         _Occ0 ("Occluder 0 (uv rect min, max)", Vector) = (0, 0, 0, 0)
         _Occ1 ("Occluder 1", Vector) = (0, 0, 0, 0)
         _Occ2 ("Occluder 2", Vector) = (0, 0, 0, 0)

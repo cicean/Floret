@@ -30,16 +30,16 @@ namespace Floret
         int labelShown, matchShown, pagesShown, measuredShown, doneShown, criteriaRows;
         string lastMagnification, lastProcessing;
 
-        public LivingView(Transform parent, Material outlineTemplate, Material cream, Material zoomTemplate)
+        public LivingView(Transform parent, Material cream, Material zoomTemplate)
         {
             root = new GameObject("LivingView");
             root.transform.SetParent(parent, false);
-            contour = new ContourOutline(root.transform, outlineTemplate);
-            var lineColor = new Color(0.93f, 0.95f, 0.9f, 0.95f);
+            contour = new ContourOutline(root.transform);
+            var lineColor = TerminatorHud.LineColor;
             grids = new LineMesh(root.transform, "BodyGrids", lineColor);
             // The zoom crop shader draws in queue 3001; the black backing and the mesh must come after it, or they are hidden behind it.
-            mesh = new LineMesh(root.transform, "FaceMesh", new Color(0.78f, 0.95f, 1f, 1f), 3100);
-            bandMaterial = new Material(Shader.Find("Sprites/Default")) { color = new Color(0.9f, 1f, 0.95f, 0.9f) };
+            mesh = new LineMesh(root.transform, "FaceMesh", TerminatorHud.MeshColor, 3100);
+            bandMaterial = new Material(Shader.Find("Sprites/Default")) { color = TerminatorHud.LineColor };
             blackMaterial = new Material(Shader.Find("Sprites/Default")) { color = new Color(0f, 0f, 0f, 0f), renderQueue = 3050 };
             cursorMaterial = new Material(Shader.Find("Sprites/Default")) { color = TerminatorHud.TextColor };
             zoomMaterial = zoomTemplate != null ? new Material(zoomTemplate) : null;
@@ -150,7 +150,7 @@ namespace Floret
         /// Near living thing: body scan. `ll`/`ur` are the person's box in head space on the feed plane, `view` the box in
         /// image viewport coordinates, `mask` the person's segmentation mask (may be null: then no silhouette).
         /// </summary>
-        public void SetBody(int id, int classId, float t, Vector3 ll, Vector3 ur, Texture mask, Rect view, float pad, bool animal)
+        public void SetBody(int id, int classId, float t, Vector3 ll, Vector3 ur, ContourFilter silhouette, bool[] hidden, bool animal)
         {
             Bind(id, LivingMode.Body);
             root.SetActive(true);
@@ -160,7 +160,7 @@ namespace Floret
             float x0 = ll.x, y0 = ll.y, x1 = ur.x, y1 = ur.y, w = x1 - x0, h = y1 - y0, z = (ll.z + ur.z) * 0.5f;
 
             // Silhouette traced from the mask.
-            if (mask != null && view.width > 0f) contour.Set(ll, ur, mask, view, pad, LivingPages.SilhouetteProgress(t), LivingPages.SilhouetteAlpha(t), null);
+            if (silhouette != null && silhouette.Has) contour.Set(ll, ur, silhouette.Shown, hidden, LivingPages.SilhouetteProgress(t), LivingPages.SilhouetteAlpha(t));
             else contour.SetActive(false);
 
             // Scan band: from the top of the silhouette down to the feet.
@@ -273,6 +273,7 @@ namespace Floret
                     // Capture: the magnified head picture is copied once and held. From here on it is a still.
                     if (snapshot == null) snapshot = new RenderTexture(640, 400, 0, RenderTextureFormat.ARGB32) { name = "HeadCapture" };
                     Graphics.Blit(camera, snapshot, new Vector2(cw, ch), new Vector2(cx, cy));
+                    BuildContentMesh(id);
                     captured = true;
                     zoomMaterial.SetTexture("_MainTex", snapshot);
                     zoomMaterial.SetVector("_Rect", new Vector4(0f, 0f, 1f, 1f));
@@ -284,6 +285,26 @@ namespace Floret
                 }
             }
             RenderHead(id, t, planeWidth);
+        }
+
+        // The mesh is built from the captured picture itself: brightness of the capture, at 96 x 60, goes to the mesh builder.
+        RenderTexture meshProbe;
+        Texture2D meshRead;
+        void BuildContentMesh(int id)
+        {
+            const int mw = 96, mh = 60;
+            if (meshProbe == null) meshProbe = new RenderTexture(mw, mh, 0, RenderTextureFormat.ARGB32);
+            if (meshRead == null) meshRead = new Texture2D(mw, mh, TextureFormat.RGBA32, false);
+            Graphics.Blit(snapshot, meshProbe);
+            var previous = RenderTexture.active;
+            RenderTexture.active = meshProbe;
+            meshRead.ReadPixels(new Rect(0, 0, mw, mh), 0, 0, false);
+            RenderTexture.active = previous;
+            var px = meshRead.GetPixels32();
+            var lum = new float[mw * mh];
+            for (var i = 0; i < lum.Length; i++) lum[i] = (px[i].r * 0.3f + px[i].g * 0.59f + px[i].b * 0.11f) / 255f;
+            face.BuildFromContent(lum, mw, mh, id * 31 + Time.frameCount);
+            meshStep = -1;
         }
 
         /// <summary>The head analysis goes on without its target (it is on the frozen capture): used when the person is lost.</summary>

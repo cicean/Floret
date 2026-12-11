@@ -28,7 +28,23 @@ namespace Floret.Tests
             }
             RedRamp.Evaluate(0.55f, out var mr, out var mg, out var mb);
             Assert.Greater(mr, 0.7f);
-            Assert.Less(mg, 0.15f);
+            Assert.Less(mg, 0.2f);
+        }
+
+        [Test]
+        public void RedRamp_IsTheFilmsRed_GreenAboutEqualToBlue_NotMagenta()
+        {
+            // Measured on the film: mid-tone mean about (130, 37, 35), hue 0 to +8 degrees. The earlier ramp had green a third of blue (hue -10).
+            for (var t = 0.25f; t <= 0.8f; t += 0.05f)
+            {
+                RedRamp.Evaluate(t, out var r, out var g, out var b);
+                Assert.GreaterOrEqual(g, b - 1e-5f, "warm side: green at least blue at t=" + t);
+                Assert.LessOrEqual(g - b, 0.18f * r + 1e-5f, "not orange at t=" + t);
+            }
+            // Linear green and blue relative to red over the mid-tones: the display gamma lifts them to the film's about 0.27 (130 37 35 displayed).
+            float sum = 0f; var count = 0;
+            for (var u = 0.3f; u <= 0.8f; u += 0.05f) { RedRamp.Evaluate(u, out var rr, out var gg, out var bb); sum += (gg + bb) * 0.5f / rr; count++; }
+            Assert.AreEqual(0.12f, sum / count, 0.06f);
         }
 
         [Test]
